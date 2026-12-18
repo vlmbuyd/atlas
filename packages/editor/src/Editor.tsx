@@ -306,6 +306,10 @@ export function Editor(props: EditorProps) {
     }
   }
 
+  // 포인터를 붙잡고 있으면 이벤트의 target이 편집기 바닥이 되어서, 실제로 누른 자리의 요소를 다시 찾습니다.
+  const under = (e: { clientX: number; clientY: number; target: EventTarget | null }) =>
+    (document.elementFromPoint(e.clientX, e.clientY) as HTMLElement | null) ?? (e.target as HTMLElement);
+
   function onDouble(target: HTMLElement, world: Point) {
     const edgeId = target.closest<HTMLElement>('[data-edge],[data-edge-label]');
     if (edgeId) return startEditing('edge', edgeId.dataset.edge ?? edgeId.dataset.edgeLabel!);
@@ -503,7 +507,7 @@ export function Editor(props: EditorProps) {
     switch (g.kind) {
       case 'pan':
         if (!g.moved && g.touch) {
-          const t = e.target as HTMLElement;
+          const t = under(e);
           if (!t.closest('[data-edge],[data-edge-label]')) store.select();
         }
         break;
@@ -549,7 +553,7 @@ export function Editor(props: EditorProps) {
       const last = lastTap.current;
       if (last && now - last.t < 320 && Math.hypot(p.x - last.p.x, p.y - last.p.y) < 30) {
         lastTap.current = undefined;
-        onDouble(e.target as HTMLElement, world);
+        onDouble(under(e), world);
       } else lastTap.current = { t: now, p };
     }
   }
@@ -733,8 +737,9 @@ export function Editor(props: EditorProps) {
         onDoubleClick={(e) => {
           // 손가락은 따로 두 번 두드리기를 셉니다. 브라우저가 보내는 dblclick까지 받으면 카드가 두 장 생깁니다.
           if (lastPointer.current !== 'mouse') return;
-          if ((e.target as HTMLElement).closest('[data-ui],.atlas-editing,[data-port],[data-handle]')) return;
-          onDouble(e.target as HTMLElement, toWorld(store.state.cam, local(e)));
+          const target = under(e);
+          if (target.closest('[data-ui],.atlas-editing,[data-port],[data-handle]')) return;
+          onDouble(target, toWorld(store.state.cam, local(e)));
         }}
         onContextMenu={(e) => {
           if (!(e.target as HTMLElement).closest('.atlas-editing')) e.preventDefault();
