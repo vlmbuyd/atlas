@@ -202,7 +202,7 @@ export function Editor(props: EditorProps) {
       if (empty) {
         store.end();
         store.set({ editing: undefined });
-        store.undo();
+        store.discard();
         store.select();
         root.current?.focus({ preventScroll: true });
         return;

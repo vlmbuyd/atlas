@@ -124,6 +124,15 @@ export class EditorStore {
     this.set({ doc: prev, editing: undefined, ...this.flags(), ...this.pruneSelection(prev) });
     this.onChange?.(prev);
   }
+  /** 방금 한 일을 되돌리되 다시 실행할 거리로 남기지 않습니다. 비워 둔 새 카드를 치울 때 씁니다. */
+  discard() {
+    const before = this.future.length;
+    this.undo();
+    if (this.future.length > before) {
+      this.future.pop();
+      this.set(this.flags());
+    }
+  }
   redo() {
     const next = this.future.pop();
     if (!next) return;
