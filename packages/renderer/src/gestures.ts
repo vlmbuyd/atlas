@@ -19,6 +19,8 @@ export function useWheel(ref: React.RefObject<HTMLElement | null>, handler: (int
     };
     const onWheel = (e: WheelEvent) => {
       const target = e.target as HTMLElement | null;
+      // 도구 막대나 찾기 창 위에서는 그 안을 스크롤합니다.
+      if (target?.closest?.('[data-ui]')) return;
       // 고른 카드 안에서 글이 넘칠 때는 카드 안쪽을 스크롤합니다.
       const scroller = target?.closest?.('[data-scroll]') as HTMLElement | null;
       if (scroller && !e.ctrlKey && scroller.scrollHeight > scroller.clientHeight + 1) {
@@ -36,6 +38,10 @@ export function useWheel(ref: React.RefObject<HTMLElement | null>, handler: (int
       } else if (e.shiftKey && !dx) latest.current({ kind: 'pan', dx: -dy, dy: 0 });
       else latest.current({ kind: 'pan', dx: -dx, dy: -dy });
     };
+    // iOS Safari는 손가락 핀치에도 gesture 이벤트를 보내서, 터치 중에는 Pinch에 맡깁니다.
+    const touches = new Set<number>();
+    const onDown = (e: PointerEvent) => e.pointerType === 'touch' && touches.add(e.pointerId);
+    const onUp = (e: PointerEvent) => touches.delete(e.pointerId);
     let lastScale = 1;
     const onGestureStart = (e: Event) => {
       e.preventDefault();
@@ -43,6 +49,7 @@ export function useWheel(ref: React.RefObject<HTMLElement | null>, handler: (int
     };
     const onGestureChange = (e: Event) => {
       e.preventDefault();
+      if (touches.size) return;
       const g = e as Event & { scale: number; clientX: number; clientY: number };
       latest.current({ kind: 'zoom', factor: g.scale / lastScale, at: local(g) });
       lastScale = g.scale;
@@ -50,7 +57,13 @@ export function useWheel(ref: React.RefObject<HTMLElement | null>, handler: (int
     el.addEventListener('wheel', onWheel, { passive: false });
     el.addEventListener('gesturestart', onGestureStart);
     el.addEventListener('gesturechange', onGestureChange);
+    el.addEventListener('pointerdown', onDown, true);
+    window.addEventListener('pointerup', onUp, true);
+    window.addEventListener('pointercancel', onUp, true);
     return () => {
+      el.removeEventListener('pointerdown', onDown, true);
+      window.removeEventListener('pointerup', onUp, true);
+      window.removeEventListener('pointercancel', onUp, true);
       el.removeEventListener('wheel', onWheel);
       el.removeEventListener('gesturestart', onGestureStart);
       el.removeEventListener('gesturechange', onGestureChange);

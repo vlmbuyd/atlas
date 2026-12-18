@@ -126,7 +126,7 @@ export const NodeCard = memo(function NodeCard({ node, state, editor }: { node: 
           <div className="atlas-group-label">{editor ?? (node.label || '\u00a0')}</div>
         </>
       ) : (
-        <div className="atlas-body">
+        <div className="atlas-body" data-scroll={state?.selected || undefined}>
           {editor ??
             (node.type === 'text' ? (
               <Markdown text={node.text} />

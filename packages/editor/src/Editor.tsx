@@ -116,6 +116,9 @@ export function Editor(props: EditorProps) {
   const pinch = useRef(new Pinch());
   const pointer = useRef<Point | undefined>(undefined);
   const lastTap = useRef<{ t: number; p: Point } | undefined>(undefined);
+  const lastPointer = useRef('mouse');
+  /** 편집기 밖(앱의 서랍이나 설정 창)에 초점이 있으면 단축키를 받지 않습니다. */
+  const outside = (t: EventTarget | null) => t instanceof Node && t !== document.body && !root.current?.contains(t);
   const anim = useRef<number>(0);
   const assets = props.assets ?? {};
 
@@ -309,6 +312,7 @@ export function Editor(props: EditorProps) {
 
   function onPointerDown(e: React.PointerEvent) {
     if (e.button === 2) return;
+    lastPointer.current = e.pointerType;
     const t = e.target as HTMLElement;
     if (t.closest('[data-ui]') || t.closest('.atlas-editing')) return;
     if (store.state.editing) finishEditing();
@@ -578,7 +582,7 @@ export function Editor(props: EditorProps) {
 
   useEffect(() => {
     function onKey(e: KeyboardEvent) {
-      if (isTyping(e.target) || overlay) return;
+      if (isTyping(e.target) || overlay || outside(e.target)) return;
       const st = store.state;
       const one = st.selectedNodes.size === 1 ? store.node([...st.selectedNodes][0]) : undefined;
       const k = e.key;
@@ -625,13 +629,13 @@ export function Editor(props: EditorProps) {
       if (e.key === ' ') setSpace(false);
     }
     function onCopy(e: ClipboardEvent) {
-      if (isTyping(e.target) || !store.state.selectedNodes.size) return;
+      if (isTyping(e.target) || outside(e.target) || !store.state.selectedNodes.size) return;
       e.clipboardData?.setData('text/plain', toClipboard(store.doc, moveSet(store.doc.nodes, store.state.selectedNodes)));
       e.preventDefault();
       if (e.type === 'cut') store.deleteSelection();
     }
     function onPaste(e: ClipboardEvent) {
-      if (isTyping(e.target) || overlay) return;
+      if (isTyping(e.target) || overlay || outside(e.target)) return;
       const data = e.clipboardData;
       if (!data) return;
       const at = pasteSpot();
@@ -713,6 +717,8 @@ export function Editor(props: EditorProps) {
         onPointerCancel={onPointerUp}
         onPointerLeave={(e) => e.pointerType === 'mouse' && gesture.current.kind === 'none' && s.hovered && store.set({ hovered: undefined })}
         onDoubleClick={(e) => {
+          // 손가락은 따로 두 번 두드리기를 셉니다. 브라우저가 보내는 dblclick까지 받으면 카드가 두 장 생깁니다.
+          if (lastPointer.current !== 'mouse') return;
           if ((e.target as HTMLElement).closest('[data-ui],.atlas-editing,[data-port],[data-handle]')) return;
           onDouble(e.target as HTMLElement, toWorld(store.state.cam, local(e)));
         }}
