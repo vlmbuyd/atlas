@@ -209,8 +209,16 @@ export function Editor(props: EditorProps) {
       }
     }
     store.set({ editing: undefined });
-    store.end();
     root.current?.focus({ preventScroll: true });
+    // 글을 그린 뒤 넘치는 만큼 카드를 늘립니다. 같은 실행 취소 단계에 넣으려고 그다음에 닫습니다.
+    const id = editing.kind === 'node' ? editing.id : undefined;
+    requestAnimationFrame(() => {
+      const node = store.node(id);
+      const body = id && node?.type === 'text' ? root.current?.querySelector<HTMLElement>(`.atlas-node[data-id="${CSS.escape(id)}"] > .atlas-body`) : null;
+      const over = body ? body.scrollHeight - body.clientHeight : 0;
+      if (node && over > 1) store.updateNodes((n) => ({ ...n, height: Math.ceil(n.height + over) }), new Set([node.id]));
+      store.end();
+    });
   }, [store]);
 
   const startEditing = useCallback(
@@ -668,13 +676,15 @@ export function Editor(props: EditorProps) {
 
   let barAt: { at: Point; below: boolean } | undefined;
   if (!busy && !s.editing && (selBox || selEdges.length)) {
-    let top: number, bottom: number, mid: number;
+    let top: number, bottom: number, mid: number, left: number, right: number;
     if (selBox) {
       const a = toScreen(cam, { x: selBox.x, y: selBox.y });
       const b = toScreen(cam, { x: selBox.x + selBox.width, y: selBox.y + selBox.height });
       top = a.y - (single?.type === 'group' ? 44 * cam.k : 0);
       bottom = b.y;
       mid = (a.x + b.x) / 2;
+      left = a.x;
+      right = b.x;
     } else {
       const ends = selEdges.flatMap((ed) => [store.node(ed.fromNode), store.node(ed.toNode)]).filter(Boolean) as CanvasNode[];
       const box = boundsOf(ends)!;
@@ -682,10 +692,14 @@ export function Editor(props: EditorProps) {
       top = c.y - 30;
       bottom = c.y + 30;
       mid = c.x;
+      left = c.x - 30;
+      right = c.x + 30;
     }
+    // 고른 것이 화면 밖에 있으면 막대를 엉뚱한 곳에 띄우지 않습니다.
+    const visible = bottom > 60 && top < view.height - 90 && right > 0 && left < view.width;
     const below = top < 120;
     const y = below ? Math.min(bottom + 14, view.height - 140) : top - 14;
-    barAt = { at: { x: Math.max(150, Math.min(view.width - 150, mid)), y: Math.max(70, y) }, below };
+    if (visible) barAt = { at: { x: Math.max(150, Math.min(view.width - 150, mid)), y: Math.max(70, y) }, below };
   }
 
   const editor = (n: CanvasNode) => <NodeEditor key={n.id} node={n} store={store} onDone={finishEditing} />;

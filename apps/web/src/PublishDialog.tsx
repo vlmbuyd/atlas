@@ -81,7 +81,8 @@ export function PublishDialog({ name, doc, theme, onClose, onSettings }: { name:
           <input className="app-input" value={slug} onChange={(e) => setSlug(e.target.value.toLowerCase())} spellCheck={false} autoCapitalize="off" />
           <span>.canvas</span>
         </div>
-        {!validSlug(slug) && <small className="app-bad">영어 소문자, 숫자, 하이픈(-)만 쓸 수 있어요.</small>}
+        {!slug && <small className="app-help">블로그 주소에 쓰일 이름이에요. 영어 소문자, 숫자, 하이픈(-)으로 적어 주세요.</small>}
+        {slug && !validSlug(slug) && <small className="app-bad">영어 소문자, 숫자, 하이픈(-)만 쓸 수 있어요.</small>}
         {remote.state === 'checking' && <small className="app-help">블로그에 같은 이름이 있는지 보는 중…</small>}
         {remote.state === 'new' && <small className="app-help">블로그에 없는 새 지도예요.</small>}
         {remote.state === 'changed' && <small className="app-warn">블로그에 있는 같은 이름의 지도를 이 내용으로 바꿉니다.</small>}
@@ -90,7 +91,7 @@ export function PublishDialog({ name, doc, theme, onClose, onSettings }: { name:
       </label>
       <label className="app-field">
         <span className="app-label">커밋 메시지</span>
-        <input className="app-input" placeholder={remote.state === 'new' ? `개념 지도 ${slug} 추가` : `개념 지도 ${slug} 수정`} value={message} onChange={(e) => setMessage(e.target.value)} />
+        <input className="app-input" placeholder={!slug ? '개념 지도 수정' : remote.state === 'new' ? `개념 지도 ${slug} 추가` : `개념 지도 ${slug} 수정`} value={message} onChange={(e) => setMessage(e.target.value)} />
       </label>
       {problems.length > 0 && (
         <ul className="app-problems">

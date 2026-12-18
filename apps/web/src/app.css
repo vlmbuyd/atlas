@@ -354,6 +354,10 @@ body {
   font: 16px var(--atlas-font);
   outline: none;
 }
+.app-field > .app-input {
+  /* 세로로 쌓일 때 flex: 1이 높이를 줄이지 않게 합니다. */
+  flex: none;
+}
 .app-input:focus {
   border-color: var(--atlas-accent);
   box-shadow: 0 0 0 3px var(--atlas-accent-soft);

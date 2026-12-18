@@ -110,6 +110,9 @@
   height: 0;
 }
 svg.atlas-edges {
+  /* 너비가 0인 svg는 브라우저가 그리지 않아서 1px을 줍니다. */
+  width: 1px;
+  height: 1px;
   overflow: visible;
   pointer-events: none;
 }

@@ -265,7 +265,7 @@ export function Minimap({ nodes, cam, view, onJump }: { nodes: readonly CanvasNo
   };
   return (
     <svg
-      className="atlas-minimap"
+      className="atlas-minimap atlas-hide-narrow"
       data-ui
       width={W}
       height={H}
