@@ -1,0 +1,267 @@
+import { createContext, memo, useContext, useEffect, useMemo, useState, type CSSProperties, type ReactNode } from 'react';
+import { cssColor, renderMarkdown, routeEdge, type CanvasEdge, type CanvasNode, type EdgePath, type FileNode, type LinkNode, type Point, type Side } from '@atlas/core';
+
+/** 파일 카드가 가리키는 그림이나 노트를 찾아 주는 곳. 앱마다 저장소가 달라서 밖에서 넣어 줍니다. */
+export type Assets = {
+  url?(path: string): Promise<string | undefined>;
+  text?(path: string): Promise<string | undefined>;
+};
+export const AssetsContext = createContext<Assets>({});
+
+const IMAGE = /\.(?:png|jpe?g|gif|webp|avif|svg|bmp)$/i;
+export const isImagePath = (p: string) => IMAGE.test(p.split(/[?#]/)[0]) || /^data:image\//.test(p);
+
+function useAsset(kind: 'url' | 'text', path: string) {
+  const assets = useContext(AssetsContext);
+  const [value, setValue] = useState<{ path: string; v?: string; done: boolean }>({ path, done: false });
+  useEffect(() => {
+    let live = true;
+    const fn = kind === 'url' ? assets.url : assets.text;
+    if (!fn) {
+      setValue({ path, done: true });
+      return;
+    }
+    setValue({ path, done: false });
+    fn(path)
+      .then((v) => live && setValue({ path, v, done: true }))
+      .catch(() => live && setValue({ path, done: true }));
+    return () => {
+      live = false;
+    };
+  }, [assets, kind, path]);
+  return value.path === path ? value : { path, done: false };
+}
+
+const style = (n: CanvasNode): CSSProperties =>
+  ({
+    left: n.x,
+    top: n.y,
+    width: n.width,
+    height: n.height,
+    '--atlas-card': cssColor(n.color),
+  }) as CSSProperties;
+
+function Markdown({ text }: { text: string }) {
+  const html = useMemo(() => renderMarkdown(text), [text]);
+  return <div className="atlas-md" dangerouslySetInnerHTML={{ __html: html }} />;
+}
+
+function hostOf(url: string) {
+  try {
+    return new URL(url).host.replace(/^www\./, '');
+  } catch {
+    return url;
+  }
+}
+
+function LinkBody({ node }: { node: LinkNode }) {
+  if (isImagePath(node.url)) return <img className="atlas-image" src={node.url} alt="" draggable={false} loading="lazy" />;
+  const safe = /^https?:\/\//i.test(node.url);
+  return (
+    <div className="atlas-link">
+      <div className="atlas-link-host">{hostOf(node.url)}</div>
+      <div className="atlas-link-url">{node.url}</div>
+      {safe && (
+        <a className="atlas-link-open" href={node.url} target="_blank" rel="noopener noreferrer" onPointerDown={(e) => e.stopPropagation()}>
+          열기 ↗
+        </a>
+      )}
+    </div>
+  );
+}
+
+function FileImage({ node }: { node: FileNode }) {
+  const { v, done } = useAsset('url', node.file);
+  if (!done) return <div className="atlas-file-wait" />;
+  if (!v) return <Missing node={node} />;
+  return <img className="atlas-image" src={v} alt="" draggable={false} />;
+}
+
+function FileNote({ node }: { node: FileNode }) {
+  const { v, done } = useAsset('text', node.file);
+  if (!done) return <div className="atlas-file-wait" />;
+  if (v === undefined) return <Missing node={node} />;
+  return (
+    <>
+      <div className="atlas-file-name">{node.file.split('/').pop()?.replace(/\.md$/i, '')}</div>
+      <Markdown text={v.replace(/^---\n[\s\S]*?\n---\n/, '')} />
+    </>
+  );
+}
+
+function Missing({ node }: { node: FileNode }) {
+  return (
+    <div className="atlas-file">
+      <div className="atlas-file-name">{node.file.split('/').pop()}</div>
+      <div className="atlas-file-path">{node.file}</div>
+    </div>
+  );
+}
+
+function FileBody({ node }: { node: FileNode }) {
+  if (isImagePath(node.file)) return <FileImage node={node} />;
+  if (/\.md$/i.test(node.file)) return <FileNote node={node} />;
+  return <Missing node={node} />;
+}
+
+export type NodeState = { selected?: boolean; hovered?: boolean; target?: boolean; dim?: boolean };
+
+export const NodeCard = memo(function NodeCard({ node, state, editor }: { node: CanvasNode; state?: NodeState; editor?: ReactNode }) {
+  const media = (node.type === 'link' && isImagePath(node.url)) || (node.type === 'file' && isImagePath(node.file));
+  return (
+    <div
+      className={'atlas-node atlas-node--' + node.type}
+      data-id={node.id}
+      data-color={node.color ? '' : undefined}
+      data-media={media || undefined}
+      data-selected={state?.selected || undefined}
+      data-hovered={state?.hovered || undefined}
+      data-target={state?.target || undefined}
+      data-dim={state?.dim || undefined}
+      data-editing={editor ? '' : undefined}
+      style={style(node)}
+    >
+      {node.type === 'group' ? (
+        <>
+          <div className="atlas-group-label">{editor ?? (node.label || '\u00a0')}</div>
+        </>
+      ) : (
+        <div className="atlas-body">
+          {editor ??
+            (node.type === 'text' ? (
+              <Markdown text={node.text} />
+            ) : node.type === 'link' ? (
+              <LinkBody node={node} />
+            ) : (
+              <FileBody node={node} />
+            ))}
+        </div>
+      )}
+    </div>
+  );
+});
+
+const INWARD: Record<Side, Point> = { top: { x: 0, y: 1 }, bottom: { x: 0, y: -1 }, left: { x: 1, y: 0 }, right: { x: -1, y: 0 } };
+
+export function arrowHead(tip: Point, side: Side, size = 12) {
+  const d = INWARD[side];
+  const bx = tip.x - d.x * size,
+    by = tip.y - d.y * size;
+  const px = -d.y * size * 0.5,
+    py = d.x * size * 0.5;
+  return `M${tip.x},${tip.y}L${bx + px},${by + py}L${bx - px},${by - py}Z`;
+}
+
+/** 모든 연결의 곡선. 카드가 바뀔 때만 다시 계산합니다. */
+export function useRoutes(nodes: readonly CanvasNode[], edges: readonly CanvasEdge[]) {
+  return useMemo(() => {
+    const byId = new Map(nodes.map((n) => [n.id, n]));
+    const out = new Map<string, EdgePath>();
+    for (const e of edges) {
+      const a = byId.get(e.fromNode),
+        b = byId.get(e.toNode);
+      if (a && b) out.set(e.id, routeEdge(a, b, e, nodes));
+    }
+    return out;
+  }, [nodes, edges]);
+}
+
+const EdgeShape = memo(function EdgeShape({ edge, path, selected, dim }: { edge: CanvasEdge; path: EdgePath; selected?: boolean; dim?: boolean }) {
+  const color = cssColor(edge.color);
+  const toArrow = (edge.toEnd ?? 'arrow') === 'arrow';
+  const fromArrow = edge.fromEnd === 'arrow';
+  return (
+    <g className="atlas-edge" data-edge={edge.id} data-selected={selected || undefined} data-dim={dim || undefined} style={{ '--atlas-edge': color } as CSSProperties}>
+      <path className="atlas-edge-hit" d={path.d} />
+      <path className="atlas-edge-line" d={path.d} />
+      {toArrow && <path className="atlas-edge-arrow" d={arrowHead(path.to, path.toSide)} />}
+      {fromArrow && <path className="atlas-edge-arrow" d={arrowHead(path.from, path.fromSide)} />}
+    </g>
+  );
+});
+
+export type SceneProps = {
+  nodes: readonly CanvasNode[];
+  edges: readonly CanvasEdge[];
+  selectedNodes?: ReadonlySet<string>;
+  selectedEdges?: ReadonlySet<string>;
+  hovered?: string;
+  target?: string;
+  /** 이 카드와 닿은 카드와 연결만 또렷하게 보여 줍니다. */
+  spotlight?: string;
+  editingId?: string;
+  renderEditor?: (node: CanvasNode) => ReactNode;
+  editingEdgeId?: string;
+  renderEdgeEditor?: (edge: CanvasEdge) => ReactNode;
+  /** 연결 레이어 위에 더 그릴 SVG (끌고 있는 연결 등) */
+  svgOverlay?: ReactNode;
+  children?: ReactNode;
+};
+
+/** 카메라를 뺀 캔버스 내용. 보기 전용 뷰어와 편집기가 함께 씁니다. */
+export const Scene = memo(function Scene(props: SceneProps) {
+  const { nodes, edges, selectedNodes, selectedEdges, hovered, target, spotlight, editingId, renderEditor, editingEdgeId, renderEdgeEditor } = props;
+  const routes = useRoutes(nodes, edges);
+  const near = useMemo(() => {
+    if (!spotlight) return undefined;
+    const ids = new Set([spotlight]);
+    for (const e of edges) {
+      if (e.fromNode === spotlight) ids.add(e.toNode);
+      if (e.toNode === spotlight) ids.add(e.fromNode);
+    }
+    return ids;
+  }, [spotlight, edges]);
+  const groups = nodes.filter((n) => n.type === 'group');
+  const cards = nodes.filter((n) => n.type !== 'group');
+  const card = (n: CanvasNode) => {
+    const editing = n.id === editingId && renderEditor;
+    return (
+      <NodeCard
+        key={n.id}
+        node={n}
+        editor={editing ? renderEditor(n) : undefined}
+        state={{
+          selected: selectedNodes?.has(n.id),
+          hovered: hovered === n.id,
+          target: target === n.id,
+          dim: near ? !near.has(n.id) && n.type !== 'group' : undefined,
+        }}
+      />
+    );
+  };
+  return (
+    <>
+      <div className="atlas-layer atlas-layer--groups">{groups.map(card)}</div>
+      <svg className="atlas-layer atlas-edges" aria-hidden="true">
+        {edges.map((e) => {
+          const path = routes.get(e.id);
+          if (!path) return null;
+          const dim = near ? !(e.fromNode === spotlight || e.toNode === spotlight) : undefined;
+          return <EdgeShape key={e.id} edge={e} path={path} selected={selectedEdges?.has(e.id)} dim={dim} />;
+        })}
+        {props.svgOverlay}
+      </svg>
+      <div className="atlas-layer atlas-layer--cards">{cards.map(card)}</div>
+      <div className="atlas-layer atlas-layer--labels">
+        {edges.map((e) => {
+          const path = routes.get(e.id);
+          if (!path) return null;
+          const editing = e.id === editingEdgeId && renderEdgeEditor;
+          if (!e.label && !editing) return null;
+          return (
+            <div
+              key={e.id}
+              className="atlas-edge-label"
+              data-edge-label={e.id}
+              data-selected={selectedEdges?.has(e.id) || undefined}
+              style={{ left: path.mid.x, top: path.mid.y, '--atlas-edge': cssColor(e.color) } as CSSProperties}
+            >
+              {editing ? renderEdgeEditor(e) : e.label}
+            </div>
+          );
+        })}
+      </div>
+      {props.children}
+    </>
+  );
+});

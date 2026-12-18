@@ -1,0 +1,31 @@
+{
+  "name": "atlas",
+  "private": true,
+  "type": "module",
+  "packageManager": "pnpm@10.28.0",
+  "scripts": {
+    "dev": "pnpm --filter @atlas/web dev",
+    "build": "pnpm --filter @atlas/web build",
+    "preview": "pnpm --filter @atlas/web preview",
+    "build:renderer": "pnpm --filter @atlas/renderer build",
+    "typecheck": "tsc -p tsconfig.json",
+    "test": "vitest run",
+    "check:canvas": "tsx packages/core/scripts/check.ts",
+    "desktop:dev": "pnpm --filter @atlas/desktop tauri dev",
+    "desktop:build": "pnpm --filter @atlas/desktop tauri build"
+  },
+  "devDependencies": {
+    "@types/node": "^22.10.0",
+    "tsx": "^4.19.0",
+    "typescript": "^5.7.0",
+    "vitest": "^3.0.0",
+    "vite": "^6.0.0",
+    "@types/react": "^19.0.0",
+    "@types/react-dom": "^19.0.0"
+  },
+  "pnpm": {
+    "onlyBuiltDependencies": [
+      "esbuild"
+    ]
+  }
+}

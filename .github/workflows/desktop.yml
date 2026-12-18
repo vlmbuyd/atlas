@@ -1,0 +1,39 @@
+name: 데스크톱 앱 만들기
+
+# 필요할 때만 직접 돌립니다. Actions 탭에서 Run workflow를 누르면 macOS용 .dmg와 Windows용 설치 파일이 만들어집니다.
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: macos-latest
+            args: --target universal-apple-darwin
+          - os: windows-latest
+            args: ''
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: ${{ matrix.os == 'macos-latest' && 'aarch64-apple-darwin,x86_64-apple-darwin' || '' }}
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm --filter @atlas/desktop tauri build ${{ matrix.args }}
+      - uses: actions/upload-artifact@v4
+        with:
+          name: atlas-${{ matrix.os }}
+          path: |
+            apps/desktop/src-tauri/target/**/release/bundle/dmg/*.dmg
+            apps/desktop/src-tauri/target/**/release/bundle/nsis/*.exe
+          if-no-files-found: error

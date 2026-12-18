@@ -1,0 +1,505 @@
+/* atlas 캔버스의 기본 모양. 모든 이름은 atlas-로 시작해서 블로그 스타일과 섞이지 않습니다. */
+
+.atlas-root {
+  --atlas-bg: #f6f6f3;
+  --atlas-dot: #d6d5cf;
+  --atlas-surface: #ffffff;
+  --atlas-surface-2: #f1f0ec;
+  --atlas-text: #24231f;
+  --atlas-text-2: #6b6a63;
+  --atlas-text-3: #9b9a92;
+  --atlas-line: #e2e1db;
+  --atlas-line-strong: #cfcec7;
+  --atlas-edge-default: #8f8e86;
+  --atlas-accent: #4f6bed;
+  --atlas-accent-soft: #4f6bed1f;
+  --atlas-shadow: 0 1px 2px #1b1a170d, 0 4px 14px #1b1a170f;
+  --atlas-shadow-lift: 0 2px 4px #1b1a1714, 0 12px 32px #1b1a171f;
+  --atlas-c1: #e5484d;
+  --atlas-c2: #ef8a2f;
+  --atlas-c3: #e2b10f;
+  --atlas-c4: #3fa36a;
+  --atlas-c5: #2f9bb8;
+  --atlas-c6: #8a63d2;
+  --atlas-font: 'Pretendard Variable', Pretendard, -apple-system, BlinkMacSystemFont, 'Apple SD Gothic Neo', 'Noto Sans KR', system-ui, sans-serif;
+  --atlas-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
+  color: var(--atlas-text);
+  font-family: var(--atlas-font);
+  -webkit-font-smoothing: antialiased;
+}
+
+.atlas-root[data-theme='dark'] {
+  --atlas-bg: #161615;
+  --atlas-dot: #34332f;
+  --atlas-surface: #21211f;
+  --atlas-surface-2: #2a2a27;
+  --atlas-text: #ecebe6;
+  --atlas-text-2: #a9a8a1;
+  --atlas-text-3: #74736d;
+  --atlas-line: #34332f;
+  --atlas-line-strong: #46453f;
+  --atlas-edge-default: #7d7c75;
+  --atlas-accent: #8297ff;
+  --atlas-accent-soft: #8297ff26;
+  --atlas-shadow: 0 1px 2px #0006, 0 4px 14px #0004;
+  --atlas-shadow-lift: 0 2px 6px #0007, 0 14px 36px #0007;
+  --atlas-c1: #ff6b6f;
+  --atlas-c2: #ffa057;
+  --atlas-c3: #f1c642;
+  --atlas-c4: #5cc28a;
+  --atlas-c5: #4fbbd7;
+  --atlas-c6: #a888ef;
+}
+@media (prefers-color-scheme: dark) {
+  .atlas-root:not([data-theme='light']) {
+    --atlas-bg: #161615;
+    --atlas-dot: #34332f;
+    --atlas-surface: #21211f;
+    --atlas-surface-2: #2a2a27;
+    --atlas-text: #ecebe6;
+    --atlas-text-2: #a9a8a1;
+    --atlas-text-3: #74736d;
+    --atlas-line: #34332f;
+    --atlas-line-strong: #46453f;
+    --atlas-edge-default: #7d7c75;
+    --atlas-accent: #8297ff;
+    --atlas-accent-soft: #8297ff26;
+    --atlas-shadow: 0 1px 2px #0006, 0 4px 14px #0004;
+    --atlas-shadow-lift: 0 2px 6px #0007, 0 14px 36px #0007;
+    --atlas-c1: #ff6b6f;
+    --atlas-c2: #ffa057;
+    --atlas-c3: #f1c642;
+    --atlas-c4: #5cc28a;
+    --atlas-c5: #4fbbd7;
+    --atlas-c6: #a888ef;
+  }
+}
+
+.atlas-viewport {
+  position: relative;
+  overflow: hidden;
+  background-color: var(--atlas-bg);
+  background-image: radial-gradient(circle, var(--atlas-dot) 1.1px, transparent 1.3px);
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+  outline: none;
+  overscroll-behavior: contain;
+}
+.atlas-viewer {
+  cursor: grab;
+}
+.atlas-viewer:active {
+  cursor: grabbing;
+}
+
+.atlas-world {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 0;
+  height: 0;
+  transform-origin: 0 0;
+}
+.atlas-layer {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 0;
+  height: 0;
+}
+svg.atlas-edges {
+  overflow: visible;
+  pointer-events: none;
+}
+
+/* 카드 */
+.atlas-node {
+  position: absolute;
+  box-sizing: border-box;
+  border-radius: 12px;
+  background: var(--atlas-surface);
+  border: 1.5px solid var(--atlas-line-strong);
+  box-shadow: var(--atlas-shadow);
+  transition:
+    box-shadow 0.15s,
+    opacity 0.2s,
+    border-color 0.15s;
+}
+.atlas-node[data-color] {
+  border-color: var(--atlas-card);
+  background: color-mix(in srgb, var(--atlas-card) 9%, var(--atlas-surface));
+}
+.atlas-node[data-selected] {
+  border-color: var(--atlas-accent);
+  box-shadow:
+    0 0 0 calc(2px / var(--atlas-k, 1)) var(--atlas-accent),
+    var(--atlas-shadow-lift);
+}
+.atlas-node[data-target] {
+  box-shadow:
+    0 0 0 calc(3px / var(--atlas-k, 1)) var(--atlas-accent-soft),
+    0 0 0 calc(1.5px / var(--atlas-k, 1)) var(--atlas-accent);
+}
+.atlas-node[data-dim] {
+  opacity: 0.28;
+}
+.atlas-body {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  border-radius: inherit;
+  padding: 14px 18px;
+}
+.atlas-node[data-selected] > .atlas-body {
+  overflow: auto;
+  scrollbar-width: thin;
+}
+.atlas-node[data-media] > .atlas-body {
+  padding: 0;
+}
+.atlas-node[data-media] {
+  background: var(--atlas-surface-2);
+}
+
+/* 그룹 */
+.atlas-node--group {
+  background: color-mix(in srgb, var(--atlas-text) 3%, transparent);
+  border: 1.5px dashed var(--atlas-line-strong);
+  box-shadow: none;
+  border-radius: 18px;
+}
+.atlas-node--group[data-color] {
+  background: color-mix(in srgb, var(--atlas-card) 7%, transparent);
+  border-color: color-mix(in srgb, var(--atlas-card) 60%, transparent);
+  border-style: solid;
+}
+.atlas-node--group[data-selected] {
+  border-style: solid;
+  box-shadow: 0 0 0 calc(2px / var(--atlas-k, 1)) var(--atlas-accent);
+}
+.atlas-group-label {
+  position: absolute;
+  left: 0;
+  bottom: 100%;
+  margin-bottom: 8px;
+  max-width: 100%;
+  padding: 4px 12px;
+  border-radius: 9px;
+  font-size: 22px;
+  font-weight: 650;
+  letter-spacing: -0.02em;
+  line-height: 1.3;
+  color: var(--atlas-text-2);
+  background: var(--atlas-surface-2);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  box-sizing: border-box;
+}
+.atlas-node--group[data-color] .atlas-group-label {
+  color: var(--atlas-card);
+  background: color-mix(in srgb, var(--atlas-card) 14%, var(--atlas-surface));
+}
+
+/* 마크다운 */
+.atlas-md {
+  font-size: 16px;
+  line-height: 1.6;
+  letter-spacing: -0.01em;
+  word-break: keep-all;
+  overflow-wrap: anywhere;
+}
+.atlas-md > :first-child {
+  margin-top: 0;
+}
+.atlas-md > :last-child {
+  margin-bottom: 0;
+}
+.atlas-md p,
+.atlas-md ul,
+.atlas-md ol,
+.atlas-md pre,
+.atlas-md blockquote,
+.atlas-md table {
+  margin: 0 0 0.7em;
+}
+.atlas-md h1,
+.atlas-md h2,
+.atlas-md h3,
+.atlas-md h4 {
+  margin: 0.4em 0 0.4em;
+  line-height: 1.3;
+  letter-spacing: -0.03em;
+  font-weight: 700;
+}
+.atlas-md h1 {
+  font-size: 1.75em;
+}
+.atlas-md h2 {
+  font-size: 1.4em;
+}
+.atlas-md h3 {
+  font-size: 1.2em;
+}
+.atlas-md h4 {
+  font-size: 1.05em;
+}
+.atlas-md ul,
+.atlas-md ol {
+  padding-left: 1.3em;
+}
+.atlas-md li + li {
+  margin-top: 0.15em;
+}
+.atlas-md a {
+  color: var(--atlas-accent);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+.atlas-md code {
+  font-family: var(--atlas-mono);
+  font-size: 0.88em;
+  background: var(--atlas-surface-2);
+  border-radius: 5px;
+  padding: 0.1em 0.35em;
+}
+.atlas-md pre {
+  background: var(--atlas-surface-2);
+  border-radius: 8px;
+  padding: 10px 12px;
+  overflow: hidden;
+  white-space: pre-wrap;
+}
+.atlas-md pre code {
+  background: none;
+  padding: 0;
+  font-size: 0.84em;
+  line-height: 1.55;
+}
+.atlas-md blockquote {
+  border-left: 3px solid var(--atlas-line-strong);
+  padding-left: 0.8em;
+  color: var(--atlas-text-2);
+}
+.atlas-md hr {
+  border: 0;
+  border-top: 1px solid var(--atlas-line);
+  margin: 0.9em 0;
+}
+.atlas-md mark {
+  background: color-mix(in srgb, var(--atlas-c3) 35%, transparent);
+  color: inherit;
+  border-radius: 3px;
+  padding: 0 0.1em;
+}
+.atlas-md img {
+  max-width: 100%;
+  border-radius: 6px;
+}
+.atlas-md table {
+  border-collapse: collapse;
+  font-size: 0.92em;
+}
+.atlas-md th,
+.atlas-md td {
+  border: 1px solid var(--atlas-line);
+  padding: 4px 8px;
+}
+.atlas-wikilink {
+  color: var(--atlas-accent);
+  font-weight: 550;
+}
+.atlas-check {
+  display: inline-block;
+  width: 0.9em;
+  height: 0.9em;
+  margin-right: 0.4em;
+  border: 1.5px solid var(--atlas-text-3);
+  border-radius: 4px;
+  vertical-align: -0.1em;
+}
+.atlas-check[data-checked='true'] {
+  background: var(--atlas-accent);
+  border-color: var(--atlas-accent);
+}
+.atlas-md li:has(> .atlas-check) {
+  list-style: none;
+  margin-left: -1.3em;
+}
+.atlas-hl .tk-k {
+  color: #c2417a;
+}
+.atlas-hl .tk-s {
+  color: #2d8a4e;
+}
+.atlas-hl .tk-n {
+  color: #b5650d;
+}
+.atlas-hl .tk-c {
+  color: var(--atlas-text-3);
+  font-style: italic;
+}
+.atlas-hl .tk-t {
+  color: #2f7bb8;
+}
+.atlas-hl .tk-f {
+  color: #7a4fd0;
+}
+.atlas-hl .tk-o,
+.atlas-hl .tk-u {
+  color: var(--atlas-text-2);
+}
+.atlas-root[data-theme='dark'] .atlas-hl .tk-k {
+  color: #ff7ab2;
+}
+.atlas-root[data-theme='dark'] .atlas-hl .tk-s {
+  color: #7fd394;
+}
+.atlas-root[data-theme='dark'] .atlas-hl .tk-n {
+  color: #f2a85b;
+}
+.atlas-root[data-theme='dark'] .atlas-hl .tk-t {
+  color: #6cc0f5;
+}
+.atlas-root[data-theme='dark'] .atlas-hl .tk-f {
+  color: #c3a2ff;
+}
+
+/* 링크와 파일 카드 */
+.atlas-image {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  pointer-events: none;
+}
+.atlas-link,
+.atlas-file {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  height: 100%;
+  justify-content: center;
+}
+.atlas-link-host,
+.atlas-file-name {
+  font-weight: 650;
+  font-size: 17px;
+  letter-spacing: -0.02em;
+}
+.atlas-link-url,
+.atlas-file-path {
+  font-size: 13px;
+  color: var(--atlas-text-3);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.atlas-link-open {
+  align-self: flex-start;
+  margin-top: 6px;
+  font-size: 13px;
+  color: var(--atlas-accent);
+  text-decoration: none;
+}
+.atlas-file-name {
+  margin-bottom: 6px;
+}
+.atlas-file-wait {
+  width: 100%;
+  height: 100%;
+  background: linear-gradient(90deg, transparent, var(--atlas-surface-2), transparent);
+  background-size: 200% 100%;
+  animation: atlas-wait 1.2s infinite linear;
+}
+@keyframes atlas-wait {
+  from {
+    background-position: 100% 0;
+  }
+  to {
+    background-position: -100% 0;
+  }
+}
+
+/* 연결 */
+.atlas-edge {
+  --atlas-edge: var(--atlas-edge-default);
+}
+.atlas-edge-line {
+  fill: none;
+  stroke: var(--atlas-edge, var(--atlas-edge-default));
+  stroke-width: 2.25;
+  stroke-linecap: round;
+}
+.atlas-edge-arrow {
+  fill: var(--atlas-edge, var(--atlas-edge-default));
+  stroke: var(--atlas-edge, var(--atlas-edge-default));
+  stroke-width: 1.5;
+  stroke-linejoin: round;
+}
+.atlas-edge-hit {
+  fill: none;
+  stroke: transparent;
+  stroke-width: 18;
+}
+.atlas-edge[data-selected] .atlas-edge-line {
+  stroke: var(--atlas-accent);
+  stroke-width: 3;
+}
+.atlas-edge[data-selected] .atlas-edge-arrow {
+  fill: var(--atlas-accent);
+  stroke: var(--atlas-accent);
+}
+.atlas-edge[data-dim] {
+  opacity: 0.18;
+}
+.atlas-edge-label {
+  position: absolute;
+  transform: translate(-50%, -50%);
+  max-width: 260px;
+  padding: 3px 10px;
+  border-radius: 8px;
+  background: var(--atlas-bg);
+  border: 1px solid color-mix(in srgb, var(--atlas-edge, var(--atlas-edge-default)) 45%, transparent);
+  color: var(--atlas-text-2);
+  font-size: 14px;
+  line-height: 1.4;
+  text-align: center;
+  white-space: pre-wrap;
+  word-break: keep-all;
+}
+.atlas-edge-label[data-selected] {
+  border-color: var(--atlas-accent);
+  color: var(--atlas-text);
+}
+
+/* 뷰어 버튼 */
+.atlas-view-controls {
+  position: absolute;
+  right: 12px;
+  bottom: 12px;
+  display: flex;
+  gap: 2px;
+  padding: 3px;
+  border-radius: 12px;
+  background: var(--atlas-surface);
+  border: 1px solid var(--atlas-line);
+  box-shadow: var(--atlas-shadow);
+}
+.atlas-view-controls button {
+  min-width: 36px;
+  height: 34px;
+  border: 0;
+  border-radius: 9px;
+  background: none;
+  color: var(--atlas-text-2);
+  font: 500 14px var(--atlas-font);
+  font-variant-numeric: tabular-nums;
+  cursor: pointer;
+}
+.atlas-view-controls button:hover {
+  background: var(--atlas-surface-2);
+  color: var(--atlas-text);
+}

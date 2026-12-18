@@ -1,0 +1,10 @@
+{
+  "name": "atlas",
+  "short_name": "atlas",
+  "description": "개념 지도 캔버스",
+  "start_url": "./",
+  "display": "standalone",
+  "background_color": "#f6f6f3",
+  "theme_color": "#4f6bed",
+  "icons": [{ "src": "favicon.svg", "sizes": "any", "type": "image/svg+xml" }]
+}
