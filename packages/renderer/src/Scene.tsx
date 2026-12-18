@@ -1,5 +1,5 @@
 import { createContext, memo, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react';
-import { cssColor, diagramInsets, renderMarkdown, routeEdge, stackNodes, type CanvasEdge, type CanvasNode, type EdgePath, type FileNode, type LinkNode, type Point, type Side } from '@atlas/core';
+import { contains, cssColor, diagramInsets, renderMarkdown, routeEdge, stackNodes, type CanvasEdge, type CanvasNode, type EdgePath, type FileNode, type LinkNode, type Point, type Side } from '@atlas/core';
 
 /** 파일 카드가 가리키는 그림이나 노트를 찾아 주는 곳. 앱마다 저장소가 달라서 밖에서 넣어 줍니다. */
 export type Assets = {
@@ -249,8 +249,11 @@ export const Scene = memo(function Scene(props: SceneProps) {
       if (e.fromNode === spotlight) ids.add(e.toNode);
       if (e.toNode === spotlight) ids.add(e.fromNode);
     }
+    // 고른 카드 안에 그려 둔 도해도 그 카드의 일부라 함께 또렷하게 둡니다.
+    const spot = nodes.find((n) => n.id === spotlight);
+    if (spot) for (const n of nodes) if (n !== spot && contains(spot, n)) ids.add(n.id);
     return ids;
-  }, [spotlight, edges]);
+  }, [spotlight, edges, nodes]);
   const { back, front } = useMemo(() => stackNodes(nodes), [nodes]);
   const insets = useMemo(() => (props.fitText ? diagramInsets(nodes) : undefined), [nodes, props.fitText]);
   const backRef = useRef<HTMLDivElement>(null);
@@ -265,7 +268,7 @@ export const Scene = memo(function Scene(props: SceneProps) {
         inset={insets?.get(n.id)}
         editor={editing ? renderEditor(n) : undefined}
         state={{
-          selected: selectedNodes?.has(n.id),
+          selected: selectedNodes?.has(n.id) || spotlight === n.id,
           hovered: hovered === n.id,
           target: target === n.id,
           dim: near ? !near.has(n.id) && n.type !== 'group' : undefined,
@@ -282,8 +285,9 @@ export const Scene = memo(function Scene(props: SceneProps) {
         {edges.map((e) => {
           const path = routes.get(e.id);
           if (!path) return null;
-          const dim = near ? !(e.fromNode === spotlight || e.toNode === spotlight) : undefined;
-          return <EdgeShape key={e.id} edge={e} path={path} selected={selectedEdges?.has(e.id)} dim={dim} />;
+          const lit = !!spotlight && (e.fromNode === spotlight || e.toNode === spotlight);
+          const dim = near ? !lit : undefined;
+          return <EdgeShape key={e.id} edge={e} path={path} selected={selectedEdges?.has(e.id) || lit} dim={dim} />;
         })}
         {props.svgOverlay}
       </svg>

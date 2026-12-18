@@ -113,6 +113,8 @@ svg.atlas-edges {
   /* 너비가 0인 svg는 브라우저가 그리지 않아서 1px을 줍니다. */
   width: 1px;
   height: 1px;
+  /* 페이지가 svg에 max-width: 100%를 주면 너비 0인 부모 때문에 사라지므로 풀어 둡니다. */
+  max-width: none;
   overflow: visible;
   pointer-events: none;
 }
