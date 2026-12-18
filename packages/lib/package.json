@@ -1,0 +1,28 @@
+{
+  "name": "@atlas/lib",
+  "version": "0.2.0",
+  "private": true,
+  "type": "module",
+  "description": "블로그처럼 다른 프로젝트에 넣을 때 쓰는 빌드. 뷰어와 편집기를 따로 불러올 수 있게 나눠 묶습니다.",
+  "scripts": {
+    "build": "vite build && node scripts/css.mjs"
+  },
+  "dependencies": {
+    "@atlas/core": "workspace:*",
+    "@atlas/editor": "workspace:*",
+    "@atlas/renderer": "workspace:*"
+  },
+  "peerDependencies": {
+    "react": ">=18",
+    "react-dom": ">=18"
+  },
+  "devDependencies": {
+    "@types/react": "^19.0.0",
+    "@types/react-dom": "^19.0.0",
+    "@vitejs/plugin-react": "^4.3.0",
+    "react": "^19.0.0",
+    "react-dom": "^19.0.0",
+    "vite": "^6.0.0",
+    "vite-plugin-dts": "^4.5.0"
+  }
+}

@@ -110,11 +110,17 @@ importers:
         specifier: ^19.0.0
         version: 19.3.1(react@19.3.1)
 
-  packages/renderer:
+  packages/lib:
     dependencies:
       '@atlas/core':
         specifier: workspace:*
         version: link:../core
+      '@atlas/editor':
+        specifier: workspace:*
+        version: link:../editor
+      '@atlas/renderer':
+        specifier: workspace:*
+        version: link:../renderer
     devDependencies:
       '@types/react':
         specifier: ^19.0.0
@@ -137,6 +143,25 @@ importers:
       vite-plugin-dts:
         specifier: ^4.5.0
         version: 4.5.4(@types/node@22.20.8)(rollup@4.71.1)(typescript@6.0.3)(vite@6.4.6(@types/node@22.20.8)(tsx@4.23.16))
+
+  packages/renderer:
+    dependencies:
+      '@atlas/core':
+        specifier: workspace:*
+        version: link:../core
+    devDependencies:
+      '@types/react':
+        specifier: ^19.0.0
+        version: 19.3.4
+      '@types/react-dom':
+        specifier: ^19.0.0
+        version: 19.3.0(@types/react@19.3.4)
+      react:
+        specifier: ^19.0.0
+        version: 19.3.1
+      react-dom:
+        specifier: ^19.0.0
+        version: 19.3.1(react@19.3.1)
 
 packages:
 

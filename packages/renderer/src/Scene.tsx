@@ -1,5 +1,5 @@
-import { createContext, memo, useContext, useEffect, useMemo, useState, type CSSProperties, type ReactNode } from 'react';
-import { cssColor, renderMarkdown, routeEdge, type CanvasEdge, type CanvasNode, type EdgePath, type FileNode, type LinkNode, type Point, type Side } from '@atlas/core';
+import { createContext, memo, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react';
+import { cssColor, diagramInsets, renderMarkdown, routeEdge, stackNodes, type CanvasEdge, type CanvasNode, type EdgePath, type FileNode, type LinkNode, type Point, type Side } from '@atlas/core';
 
 /** 파일 카드가 가리키는 그림이나 노트를 찾아 주는 곳. 앱마다 저장소가 달라서 밖에서 넣어 줍니다. */
 export type Assets = {
@@ -106,7 +106,7 @@ function FileBody({ node }: { node: FileNode }) {
 
 export type NodeState = { selected?: boolean; hovered?: boolean; target?: boolean; dim?: boolean };
 
-export const NodeCard = memo(function NodeCard({ node, state, editor }: { node: CanvasNode; state?: NodeState; editor?: ReactNode }) {
+export const NodeCard = memo(function NodeCard({ node, state, editor, inset }: { node: CanvasNode; state?: NodeState; editor?: ReactNode; inset?: number }) {
   const media = (node.type === 'link' && isImagePath(node.url)) || (node.type === 'file' && isImagePath(node.file));
   return (
     <div
@@ -119,6 +119,7 @@ export const NodeCard = memo(function NodeCard({ node, state, editor }: { node: 
       data-target={state?.target || undefined}
       data-dim={state?.dim || undefined}
       data-editing={editor ? '' : undefined}
+      data-tiny={node.height < 48 || node.width < 105 || undefined}
       style={style(node)}
     >
       {node.type === 'group' ? (
@@ -126,7 +127,7 @@ export const NodeCard = memo(function NodeCard({ node, state, editor }: { node: 
           <div className="atlas-group-label">{editor ?? (node.label || '\u00a0')}</div>
         </>
       ) : (
-        <div className="atlas-body" data-scroll={state?.selected || undefined}>
+        <div className="atlas-body" data-scroll={state?.selected || undefined} style={inset ? { paddingBottom: inset } : undefined}>
           {editor ??
             (node.type === 'text' ? (
               <Markdown text={node.text} />
@@ -180,6 +181,43 @@ const EdgeShape = memo(function EdgeShape({ edge, path, selected, dim }: { edge:
   );
 });
 
+/**
+ * 카드마다 글이 넘치지 않는 가장 큰 글자 크기를 찾습니다.
+ * 모든 카드의 쓰기와 읽기를 단계별로 모아서, 배치를 카드마다 다시 계산하지 않게 합니다.
+ */
+function useFitText(layers: React.RefObject<HTMLDivElement | null>[] | undefined, nodes: readonly CanvasNode[], editing?: string) {
+  const on = !!layers;
+  useLayoutEffect(() => {
+    if (!layers) return;
+    const roots = layers.map((r) => r.current).filter((r): r is HTMLDivElement => !!r);
+    const fit = () => {
+      const items = roots.flatMap((root) => Array.from(root.querySelectorAll<HTMLElement>('.atlas-node--text:not([data-editing]) > .atlas-body > .atlas-md')));
+      const rows = items.map((el) => {
+        const body = el.parentElement!;
+        const cs = getComputedStyle(body);
+        return { el, height: body.clientHeight - parseFloat(cs.paddingTop) - parseFloat(cs.paddingBottom), lo: 4, hi: 19 };
+      });
+      for (let i = 0; i < 4; i++) {
+        for (const r of rows) r.el.style.fontSize = Math.floor((r.lo + r.hi) / 2) + 'px';
+        for (const r of rows) {
+          const mid = Math.floor((r.lo + r.hi) / 2);
+          if (r.el.offsetHeight > r.height || r.el.scrollWidth > r.el.clientWidth + 1) r.hi = mid;
+          else r.lo = mid;
+        }
+      }
+      for (const r of rows) r.el.style.fontSize = r.lo + 'px';
+    };
+    fit();
+    let live = true;
+    document.fonts?.ready.then(() => live && fit());
+    return () => {
+      live = false;
+      for (const root of roots) for (const el of root.querySelectorAll<HTMLElement>('.atlas-md')) el.style.fontSize = '';
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [on, nodes, editing]);
+}
+
 export type SceneProps = {
   nodes: readonly CanvasNode[];
   edges: readonly CanvasEdge[];
@@ -193,6 +231,8 @@ export type SceneProps = {
   renderEditor?: (node: CanvasNode) => ReactNode;
   editingEdgeId?: string;
   renderEdgeEditor?: (edge: CanvasEdge) => ReactNode;
+  /** 카드 크기에 맞춰 글자 크기를 줄입니다. 도해를 품은 카드는 글을 도해 위에 둡니다. */
+  fitText?: boolean;
   /** 연결 레이어 위에 더 그릴 SVG (끌고 있는 연결 등) */
   svgOverlay?: ReactNode;
   children?: ReactNode;
@@ -211,14 +251,18 @@ export const Scene = memo(function Scene(props: SceneProps) {
     }
     return ids;
   }, [spotlight, edges]);
-  const groups = nodes.filter((n) => n.type === 'group');
-  const cards = nodes.filter((n) => n.type !== 'group');
+  const { back, front } = useMemo(() => stackNodes(nodes), [nodes]);
+  const insets = useMemo(() => (props.fitText ? diagramInsets(nodes) : undefined), [nodes, props.fitText]);
+  const backRef = useRef<HTMLDivElement>(null);
+  const frontRef = useRef<HTMLDivElement>(null);
+  useFitText(props.fitText ? [backRef, frontRef] : undefined, nodes, editingId);
   const card = (n: CanvasNode) => {
     const editing = n.id === editingId && renderEditor;
     return (
       <NodeCard
         key={n.id}
         node={n}
+        inset={insets?.get(n.id)}
         editor={editing ? renderEditor(n) : undefined}
         state={{
           selected: selectedNodes?.has(n.id),
@@ -231,7 +275,9 @@ export const Scene = memo(function Scene(props: SceneProps) {
   };
   return (
     <>
-      <div className="atlas-layer atlas-layer--groups">{groups.map(card)}</div>
+      <div ref={backRef} className="atlas-layer atlas-layer--groups">
+        {back.map(card)}
+      </div>
       <svg className="atlas-layer atlas-edges" aria-hidden="true">
         {edges.map((e) => {
           const path = routes.get(e.id);
@@ -241,7 +287,9 @@ export const Scene = memo(function Scene(props: SceneProps) {
         })}
         {props.svgOverlay}
       </svg>
-      <div className="atlas-layer atlas-layer--cards">{cards.map(card)}</div>
+      <div ref={frontRef} className="atlas-layer atlas-layer--cards">
+        {front.map(card)}
+      </div>
       <div className="atlas-layer atlas-layer--labels">
         {edges.map((e) => {
           const path = routes.get(e.id);

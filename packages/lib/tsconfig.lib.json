@@ -1,0 +1,16 @@
+{
+  "extends": "../../tsconfig.json",
+  "compilerOptions": {
+    "noEmit": false,
+    "declaration": true,
+    "emitDeclarationOnly": true,
+    "rootDir": "..",
+    "baseUrl": ".",
+    "paths": {
+      "@atlas/core": ["../core/src/index.ts"],
+      "@atlas/renderer": ["../renderer/src/index.ts"],
+      "@atlas/editor": ["../editor/src/index.ts"]
+    }
+  },
+  "include": ["src", "../core/src", "../renderer/src", "../editor/src"]
+}

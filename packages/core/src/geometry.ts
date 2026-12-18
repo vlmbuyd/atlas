@@ -199,3 +199,33 @@ export function pointOnPath(d: string, t: number): Point {
     y: u * u * u * ay + 3 * u * u * t * py + 3 * u * t * t * qy + t * t * t * by,
   };
 }
+
+const inside = (a: Box, b: Box) => a !== b && b.x >= a.x && b.y >= a.y && b.x + b.width <= a.x + a.width && b.y + b.height <= a.y + a.height;
+
+/**
+ * 그리는 순서를 정합니다. 그룹과, 그룹을 품은 카드는 뒤에 깔고 연결선 아래에 둡니다.
+ * 다른 카드를 품은 카드는 품긴 카드보다 먼저 그려서 안쪽 카드가 가려지지 않게 합니다.
+ * 파일 안의 순서는 같은 깊이끼리만 지킵니다.
+ */
+export function stackNodes<T extends CanvasNodeLike>(nodes: readonly T[]): { back: T[]; front: T[] } {
+  const groups = nodes.filter((n) => n.type === 'group');
+  const depth = new Map<T, number>();
+  for (const n of nodes) depth.set(n, nodes.reduce((d, m) => d + (inside(m, n) ? 1 : 0), 0));
+  const backdrop = (n: T) => n.type === 'group' || groups.some((g) => inside(n, g));
+  const order = (list: T[]) => list.map((n, i) => ({ n, i })).sort((a, b) => depth.get(a.n)! - depth.get(b.n)! || a.i - b.i).map((x) => x.n);
+  return { back: order(nodes.filter(backdrop)), front: order(nodes.filter((n) => !backdrop(n))) };
+}
+type CanvasNodeLike = Box & { type: string; id: string };
+
+/** 그룹으로 그린 도해를 품은 카드는, 글이 도해와 겹치지 않도록 아래쪽에 비워 둘 높이를 돌려줍니다. */
+export function diagramInsets(nodes: readonly CanvasNodeLike[]): Map<string, number> {
+  const groups = nodes.filter((n) => n.type === 'group');
+  const out = new Map<string, number>();
+  for (const n of nodes) {
+    if (n.type === 'group') continue;
+    let inset = 0;
+    for (const g of groups) if (g.x >= n.x && g.x + g.width <= n.x + n.width && g.y > n.y && g.y + g.height <= n.y + n.height) inset = Math.max(inset, n.y + n.height - g.y);
+    if (inset) out.set(n.id, inset);
+  }
+  return out;
+}

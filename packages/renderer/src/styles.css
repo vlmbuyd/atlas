@@ -159,6 +159,25 @@ svg.atlas-edges {
   overflow: auto;
   scrollbar-width: thin;
 }
+/* 글자 맞춤: 카드 크기에 맞춰 글자를 줄이고 가운데에 둡니다. 글자 크기는 스크립트가 정합니다. */
+.atlas-fit .atlas-node--text > .atlas-body {
+  display: flex;
+  align-items: center;
+  padding: 6px 14px;
+}
+.atlas-fit .atlas-node--text[data-tiny] > .atlas-body {
+  padding: 1px 3px;
+  text-align: center;
+  justify-content: center;
+}
+.atlas-fit .atlas-node--text[data-tiny] {
+  border-radius: 6px;
+}
+.atlas-fit .atlas-node--text > .atlas-body > .atlas-md {
+  width: 100%;
+  line-height: 1.42;
+  padding-block: 1px;
+}
 .atlas-node[data-media] > .atlas-body {
   padding: 0;
 }

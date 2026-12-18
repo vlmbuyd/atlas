@@ -53,6 +53,8 @@ export type EditorProps = {
   /** 오른쪽 위에 놓을 앱의 버튼 */
   actions?: ReactNode;
   wheelZoom?: boolean;
+  /** 카드 크기에 맞춰 글자 크기를 줄입니다. 뷰어의 fitText와 같습니다. */
+  fitText?: boolean;
   /** 바깥에서 편집기를 다룰 때 씁니다. */
   storeRef?: React.MutableRefObject<EditorStore | null>;
 };
@@ -723,7 +725,7 @@ export function Editor(props: EditorProps) {
     <AssetsContext.Provider value={assets}>
       <div
         ref={root}
-        className={'atlas-root atlas-viewport atlas-editor' + (props.className ? ' ' + props.className : '')}
+        className={'atlas-root atlas-viewport atlas-editor' + (props.fitText ? ' atlas-fit' : '') + (props.className ? ' ' + props.className : '')}
         data-theme={props.theme}
         data-tool={space ? 'hand' : s.tool}
         data-panning={panning || undefined}
@@ -757,6 +759,7 @@ export function Editor(props: EditorProps) {
           <Scene
             nodes={doc.nodes}
             edges={doc.edges}
+            fitText={props.fitText}
             selectedNodes={s.selectedNodes}
             selectedEdges={s.selectedEdges}
             hovered={s.hovered}

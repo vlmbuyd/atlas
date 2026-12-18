@@ -62,20 +62,24 @@ pnpm desktop:build
 
 내 컴퓨터에서 만들기 번거로우면 Actions 탭의 "데스크톱 앱 만들기"를 직접 실행하세요. macOS용 `.dmg` 와 Windows용 설치 파일이 결과물로 나옵니다. 서명하지 않은 앱이라 macOS에서 처음 열 때는 Finder에서 우클릭 후 열기를 누릅니다.
 
-### 블로그에서 뷰어 쓰기
+### 블로그에서 쓰기
 
 ```sh
-pnpm build:renderer   # packages/renderer/dist
+pnpm build:lib   # packages/lib/dist
 ```
 
-`atlas-renderer.js`, `atlas-renderer.css`, `atlas-renderer.d.ts` 가 나옵니다. React는 쓰는 쪽 것을 씁니다.
+뷰어(`atlas-renderer.js`)와 편집기(`atlas-editor.js`)가 나오고, 둘이 함께 쓰는 부분은 `atlas-shared.js` 에 한 번만 들어갑니다. 스타일과 타입도 `atlas-renderer.css`, `atlas-editor.css`, `.d.ts` 로 따로 나옵니다. React는 쓰는 쪽 것을 씁니다. 블로그는 이 파일들을 `src/app/maps/atlas/` 에 그대로 넣어 두고, 편집기는 주인이 편집을 누를 때만 불러옵니다.
 
 ```tsx
-import { CanvasView } from './atlas-renderer';
-import './atlas-renderer.css';
+import { CanvasView, type CanvasViewHandle } from './atlas/atlas-renderer';
+import './atlas/atlas-renderer.css';
 
-<CanvasView canvas={text} style={{ height: 600 }} />;
+const view = useRef<CanvasViewHandle>(null);
+<CanvasView ref={view} canvas={text} fitText wheelZoom controls={false} style={{ height: 600 }} />;
+view.current?.frame({ x: 0, y: 0, width: 800, height: 600 });
 ```
+
+`fitText` 를 켜면 카드 크기에 맞춰 글자를 줄이고, 그룹으로 그린 도해를 품은 카드는 글을 도해 위에 둡니다. 블로그의 기존 지도처럼 작은 카드가 많을 때 씁니다. `ref` 로 카메라를 옮기고(`fit`, `frame`, `focusNode`, `zoomBy`, `setCamera`), `focus` 로 또렷하게 보여 줄 카드를 밖에서 정할 수 있습니다.
 
 ### 지도 파일 검사
 
