@@ -34,14 +34,13 @@ export function PublishDialog({ name, doc, theme, onClose, onSettings }: { name:
   const blocked = problems.some((p) => p.level === 'block');
 
   useEffect(() => {
-    if (!token) return;
     listSeries()
       .then(setSeries)
       .catch((e) => setFail(e instanceof Error ? e.message : String(e)));
-  }, [token]);
+  }, []);
 
   useEffect(() => {
-    if (!token || !validSlug(slug)) return setRemote({ state: 'idle' });
+    if (!validSlug(slug)) return setRemote({ state: 'idle' });
     setRemote({ state: 'checking' });
     const t = setTimeout(() => {
       remoteMap(slug)
@@ -148,7 +147,7 @@ export function PublishDialog({ name, doc, theme, onClose, onSettings }: { name:
             </option>
           ))}
         </select>
-        {token && !series && !fail && <small className="app-help">블로그의 노트 목록을 읽는 중…</small>}
+        {!series && !fail && <small className="app-help">블로그의 노트 목록을 읽는 중…</small>}
       </label>
 
       {picked && (
