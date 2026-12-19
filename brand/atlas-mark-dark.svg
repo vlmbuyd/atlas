@@ -1,0 +1,24 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="20 30 160 150">
+  <defs>
+    <filter id="pencil" x="-15%" y="-15%" width="130%" height="130%" color-interpolation-filters="sRGB">
+      <feTurbulence type="fractalNoise" baseFrequency="0.035" numOctaves="2" seed="3" result="warp"/>
+      <feDisplacementMap in="SourceGraphic" in2="warp" scale="2.2" xChannelSelector="R" yChannelSelector="G" result="w"/>
+      <feTurbulence type="fractalNoise" baseFrequency="0.9" numOctaves="1" seed="8" result="g"/>
+      <feColorMatrix in="g" type="matrix" values="0 0 0 0 0  0 0 0 0 0  0 0 0 0 0  -1.0 0 0 0 1.45" result="ga"/>
+      <feComposite in="w" in2="ga" operator="in"/>
+    </filter>
+  </defs>
+  <g filter="url(#pencil)">
+    <g transform="translate(4 2.8)">
+      <path d="M38 63 C52 58.5 66 53 80.5 48 C80 81 81 115 80 149 C66 153 52 157.5 38.5 162 C39 129 37.5 96 38 63 Z" fill="#3b3833"/>
+      <path d="M80.5 48 C94 52 107 56.5 120.5 61 C121 94 120 127 120.5 161 C107 156.5 93.5 153 80 149 C81 115 80 81 80.5 48 Z" fill="#2e2c28"/>
+      <path d="M120.5 61 C134 56 148 51.5 162 47 C161 80.5 162.5 114 161.5 148 C148 152 134 156.5 120.5 161 C120 127 121 94 120.5 61 Z" fill="#3b3833"/>
+      <path d="M142 57 C151 57 156 63.5 156 71 C156 78.5 150 84.5 142 84.5 C134 84.5 128 78.5 128 70.5 C128 63 133.5 57 142 57 Z" fill="#3550c8"/>
+    </g>
+    <g fill="none" stroke="#ece4d3" stroke-linecap="round" stroke-linejoin="round">
+      <g stroke-width="4.6"><path d="M38 63 C52 58.5 66 53 80.5 48 C80 81 81 115 80 149 C66 153 52 157.5 38.5 162 C39 129 37.5 96 38 63 Z"/><path d="M80.5 48 C94 52 107 56.5 120.5 61 C121 94 120 127 120.5 161 C107 156.5 93.5 153 80 149 C81 115 80 81 80.5 48 Z"/><path d="M120.5 61 C134 56 148 51.5 162 47 C161 80.5 162.5 114 161.5 148 C148 152 134 156.5 120.5 161 C120 127 121 94 120.5 61 Z"/><path d="M35.5 64 L44 61"/><path d="M157 148.5 L164.5 146.5"/></g>
+      <g stroke-width="3.6"><path d="M60 128 C68 118 79 110 94 104"/><path d="M106 98 C118 90 124 80 133 74.5"/><path d="M100 107 C102 118 104 125 104 133"/></g>
+    </g>
+    <circle cx="60" cy="128" r="8.5" fill="#ece4d3"/><circle cx="100" cy="101" r="8.5" fill="#ece4d3"/><circle cx="104" cy="138" r="6" fill="#ece4d3"/>
+    <path d="M142 57 C151 57 156 63.5 156 71 C156 78.5 150 84.5 142 84.5 C134 84.5 128 78.5 128 70.5 C128 63 133.5 57 142 57 Z" fill="#8fa6ec" stroke="#ece4d3" stroke-width="4.6" stroke-linejoin="round"/>
+  </g></svg>

@@ -1,10 +1,14 @@
 {
   "name": "atlas",
   "short_name": "atlas",
-  "description": "개념 지도 캔버스",
+  "description": "생각을 카드와 연결로 펼치는 개념 지도 캔버스",
   "start_url": "./",
   "display": "standalone",
-  "background_color": "#f6f6f3",
-  "theme_color": "#4f6bed",
-  "icons": [{ "src": "favicon.svg", "sizes": "any", "type": "image/svg+xml" }]
+  "background_color": "#f6f2e9",
+  "theme_color": "#f6f2e9",
+  "icons": [
+    { "src": "favicon.svg", "sizes": "any", "type": "image/svg+xml" },
+    { "src": "icon-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "icon-512.png", "sizes": "512x512", "type": "image/png" }
+  ]
 }

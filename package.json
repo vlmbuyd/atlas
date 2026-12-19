@@ -15,16 +15,18 @@
     "build:lib": "pnpm --filter @atlas/lib build",
     "blog": "tsx scripts/blog.ts",
     "release": "tsx scripts/release.ts",
-    "release:setup": "tsx scripts/release-setup.ts"
+    "release:setup": "tsx scripts/release-setup.ts",
+    "brand": "node brand/logo.mjs && pnpm --filter @atlas/desktop exec tauri icon ../../brand/icon-1024.png"
   },
   "devDependencies": {
+    "@resvg/resvg-js": "^2.6.2",
     "@types/node": "^22.10.0",
+    "@types/react": "^19.0.0",
+    "@types/react-dom": "^19.0.0",
     "tsx": "^4.19.0",
     "typescript": "^5.7.0",
-    "vitest": "^3.0.0",
     "vite": "^6.0.0",
-    "@types/react": "^19.0.0",
-    "@types/react-dom": "^19.0.0"
+    "vitest": "^3.0.0"
   },
   "pnpm": {
     "onlyBuiltDependencies": [
