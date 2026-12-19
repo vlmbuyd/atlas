@@ -50,18 +50,20 @@ run('gh', ['secret', 'set', 'TAURI_SIGNING_PRIVATE_KEY_PASSWORD', '-R', REPO], r
 console.log('  TAURI_SIGNING_PRIVATE_KEY, TAURI_SIGNING_PRIVATE_KEY_PASSWORD 를 넣었어요.');
 
 step('공개 키를 앱 설정에 적기');
+// 먼저 최신 main 을 받은 뒤 고칩니다. 고친 다음에 받으면 바뀐 파일 때문에 git 이 멈춥니다.
+run('git', ['pull', '--rebase', '--autostash', 'origin', 'main']);
 const pub = readFileSync(keyFile + '.pub', 'utf8').trim();
 const c = JSON.parse(readFileSync(conf, 'utf8'));
-if (c.plugins.updater.pubkey === pub) console.log('  이미 같은 공개 키가 적혀 있어요.');
-else {
+if (c.plugins.updater.pubkey !== pub) {
   c.plugins.updater.pubkey = pub;
   writeFileSync(conf, JSON.stringify(c, null, 2) + '\n');
-  run('git', ['pull', '--rebase', 'origin', 'main']);
+}
+if (run('git', ['status', '--porcelain', '--', conf])) {
   run('git', ['add', conf]);
-  run('git', [...AUTHOR, 'commit', '-m', '자동 업데이트 서명 공개 키 넣기']);
+  run('git', [...AUTHOR, 'commit', '-m', '자동 업데이트 서명 공개 키 넣기', '--', conf]);
   run('git', ['push', 'origin', 'HEAD:main']);
   console.log('  커밋하고 main 에 올렸어요.');
-}
+} else console.log('  이미 같은 공개 키가 올라가 있어요.');
 
 step('첫 릴리스');
 const tag = `v${c.version}`;
