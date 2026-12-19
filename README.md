@@ -21,7 +21,7 @@
 </p>
 
 <p align="center">
-  <img src="docs/demo.gif" alt="카드를 만들고 잇는 모습" width="860" />
+  <img src="docs/demo.gif" alt="카드를 고르고 고쳐 쓰고 어두운 화면으로 바꾸는 모습" width="860" />
 </p>
 
 ## 핵심 기능
@@ -38,7 +38,7 @@
 
 ### 내 컴퓨터의 파일로 저장
 
-<img src="docs/screens/files.png" alt="지도 목록과 저장하는 곳" width="860" />
+<img src="docs/screens/editor-dark.png" alt="어두운 화면" width="860" />
 
 - 데스크톱 앱은 처음 켜면 `문서/atlas` 폴더를 씁니다. 지도 하나가 `.canvas` 파일 하나이고, 고칠 때마다 바로 저장됩니다.
 - `⌘O` 로 어디에 있는 파일이든 열고, `⇧⌘S` 로 다른 이름으로 저장합니다. Finder에서 `.canvas` 파일을 두 번 눌러도 atlas로 열립니다.
@@ -48,9 +48,7 @@
 
 ### 블로그 노트에 붙이기
 
-<img src="docs/screens/publish.png" alt="블로그로 보내기 창" width="860" />
-
-오른쪽 위 보내기 버튼(`⇧⌘B`)을 누르고 붙일 노트와 자리를 고르면, 지도 파일과 그 노트의 지도 목록을 한 커밋으로 [블로그](https://vlmbuyd.github.io)에 올립니다. 블로그가 다시 배포되면 노트의 그 자리에 지도가 나타납니다.
+오른쪽 위 보내기 버튼(`⇧⌘B`)을 누르고 붙일 노트(JavaScript 기본기 같은 시리즈)와 자리(맨 앞, 맨 뒤, 어떤 지도 다음)를 고르면, 지도 파일과 그 노트의 지도 목록을 한 커밋으로 [블로그](https://vlmbuyd.github.io)에 올립니다. 붙인 뒤의 순서를 미리 보여 주고, 블로그가 다시 배포되면 노트의 그 자리에 지도가 나타납니다.
 
 말로 맡길 수도 있습니다. Claude Code에서 이 저장소를 열고 이렇게 말하면 [`atlas-blog` 스킬](skills/atlas-blog/SKILL.md)이 같은 일을 합니다.
 

@@ -136,7 +136,8 @@ export function Editor(props: EditorProps) {
       const from = store.state.cam;
       const t0 = performance.now();
       const step = (t: number) => {
-        const p = Math.min(1, (t - t0) / 260);
+        // requestAnimationFrame 이 넘기는 시각은 그 프레임이 시작한 때라 t0 보다 앞설 수 있습니다. 0 아래로 내려가면 확대가 크게 튀어서 막아 둡니다.
+        const p = Math.max(0, Math.min(1, (t - t0) / 260));
         const e = 1 - Math.pow(1 - p, 3);
         store.set({ cam: { x: from.x + (target.x - from.x) * e, y: from.y + (target.y - from.y) * e, k: from.k + (target.k - from.k) * e } });
         if (p < 1) anim.current = requestAnimationFrame(step);
