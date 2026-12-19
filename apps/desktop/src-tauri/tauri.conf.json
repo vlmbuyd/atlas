@@ -72,7 +72,7 @@
   },
   "plugins": {
     "updater": {
-      "pubkey": "",
+      "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IEE4NTlFQTNFODA5MzIwREYKUldUZklKT0FQdXBacUtvdGVOdDV5a2p6cWVKNWFtUDZNSS9ObGRrRDBrT3U4N3JjMjZMenBMY2IK",
       "endpoints": [
         "https://github.com/vlmbuyd/atlas/releases/latest/download/latest.json"
       ],
