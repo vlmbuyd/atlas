@@ -203,8 +203,17 @@ export class DesktopWorkspace implements Workspace {
   kind = 'desktop' as const;
   label: string;
   private urls = new Map<string, string>();
-  constructor(private root: string) {
+  constructor(readonly root: string) {
     this.label = root.split(/[\\/]/).filter(Boolean).pop() ?? root;
+  }
+  /** 이 폴더를 다음에 켤 때도 열도록 기억합니다. */
+  static at(root: string) {
+    localStorage.setItem(DESKTOP_KEY, root);
+    return new DesktopWorkspace(root);
+  }
+  /** 지도 파일의 전체 경로 */
+  filePath(id: string) {
+    return this.path(id + EXT);
   }
   static remembered() {
     const root = localStorage.getItem(DESKTOP_KEY);

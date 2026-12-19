@@ -20,6 +20,12 @@ export function Sidebar(props: {
   onFolder: () => void;
   onNewFolder: () => void;
   onBrowser: () => void;
+  /** 데스크톱 앱일 때: 다른 곳의 파일 열기, 최근 파일, Finder에서 보기 */
+  desktop?: boolean;
+  recent?: string[];
+  onOpenFile?: () => void;
+  onOpenRecent?: (path: string) => void;
+  onReveal?: () => void;
 }) {
   const file = useRef<HTMLInputElement>(null);
   const [q, setQ] = useState('');
@@ -45,7 +51,12 @@ export function Sidebar(props: {
             <span>{props.ws.label}</span>
           </div>
           <div className="app-where-actions">
-            {props.ws.kind !== 'browser' && (
+            {props.desktop && (
+              <button type="button" onClick={props.onReveal}>
+                {navigator.userAgent.includes('Mac') ? 'Finder에서 보기' : '폴더 열기'}
+              </button>
+            )}
+            {props.ws.kind !== 'browser' && !props.desktop && (
               <button type="button" onClick={props.onBrowser}>
                 이 브라우저로
               </button>
@@ -67,6 +78,11 @@ export function Sidebar(props: {
           <button type="button" className="app-primary" onClick={props.onNew}>
             <Icon.Plus /> 새 지도
           </button>
+          {props.desktop && (
+            <Btn label="다른 곳의 .canvas 파일 열기 (⌘O)" onClick={props.onOpenFile}>
+              <Icon.Folder />
+            </Btn>
+          )}
           <Btn label=".canvas 파일 가져오기" onClick={() => file.current?.click()}>
             <Icon.Upload />
           </Btn>
@@ -107,10 +123,28 @@ export function Sidebar(props: {
           ))}
           {!list.length && <li className="app-maps-empty">{q ? '맞는 지도가 없어요.' : '아직 지도가 없어요.'}</li>}
         </ul>
+        {props.desktop && !!props.recent?.length && (
+          <div className="app-where">
+            <span className="app-label">최근 파일</span>
+            <ul className="app-recent">
+              {props.recent.slice(0, 6).map((p) => {
+                const parts = p.split(/[\\/]/);
+                return (
+                  <li key={p}>
+                    <button type="button" onClick={() => props.onOpenRecent?.(p)} title={p}>
+                      <span>{parts[parts.length - 1].replace(/\.canvas$/i, '')}</span>
+                      <small>{parts.slice(-3, -1).join('/')}</small>
+                    </button>
+                  </li>
+                );
+              })}
+            </ul>
+          </div>
+        )}
         <p className="app-drawer-foot">
           {props.ws.kind === 'browser'
             ? '지도는 이 브라우저 안에만 저장돼요. 다른 기기로 옮길 때는 파일로 내려받아 주세요.'
-            : '지도는 폴더 안의 .canvas 파일로 저장돼요. Obsidian 보관함 폴더를 열어도 됩니다.'}
+            : '고칠 때마다 폴더 안의 .canvas 파일에 바로 저장돼요. Obsidian 보관함 폴더를 열어도 됩니다.'}
         </p>
       </aside>
     </div>

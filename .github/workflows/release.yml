@@ -1,0 +1,59 @@
+name: 데스크톱 앱 릴리스
+
+# v0.2.1 같은 태그를 올리면(pnpm release 0.2.1) macOS, Windows 설치 파일과 자동 업데이트 파일을 Releases 에 올립니다.
+on:
+  push:
+    tags: ['v*']
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: macos-latest
+            args: --target universal-apple-darwin
+          - os: windows-latest
+            args: ''
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: 서명 키 확인
+        shell: bash
+        env:
+          KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+        run: |
+          if [ -z "$KEY" ]; then echo "::error::TAURI_SIGNING_PRIVATE_KEY secret 이 없습니다. 내 컴퓨터에서 pnpm release:setup 을 한 번 실행해 주세요."; exit 1; fi
+          node -e "const c=require('./apps/desktop/src-tauri/tauri.conf.json'); if(!c.plugins.updater.pubkey){console.log('::error::tauri.conf.json 에 공개 키가 없습니다. pnpm release:setup 을 실행해 주세요.'); process.exit(1)}"
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: ${{ matrix.os == 'macos-latest' && 'aarch64-apple-darwin,x86_64-apple-darwin' || '' }}
+      - uses: swatinem/rust-cache@v2
+        with:
+          workspaces: apps/desktop/src-tauri
+      - run: pnpm install --frozen-lockfile
+      - uses: tauri-apps/tauri-action@v0
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+        with:
+          projectPath: apps/desktop
+          tauriScript: pnpm tauri
+          args: ${{ matrix.args }} --config src-tauri/tauri.release.conf.json
+          tagName: ${{ github.ref_name }}
+          releaseName: atlas ${{ github.ref_name }}
+          releaseBody: |
+            macOS는 `atlas_*_universal.dmg`, Windows는 `atlas_*_x64-setup.exe` 를 받으세요.
+            이미 설치했다면 앱을 켤 때 새 버전을 알려 줍니다. 처음 설치하는 방법은 README를 보세요.
+          releaseDraft: false
+          prerelease: false
+          includeUpdaterJson: true

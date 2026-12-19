@@ -12,7 +12,10 @@
     "check:canvas": "tsx packages/core/scripts/check.ts",
     "desktop:dev": "pnpm --filter @atlas/desktop tauri dev",
     "desktop:build": "pnpm --filter @atlas/desktop tauri build",
-    "build:lib": "pnpm --filter @atlas/lib build"
+    "build:lib": "pnpm --filter @atlas/lib build",
+    "blog": "tsx scripts/blog.ts",
+    "release": "tsx scripts/release.ts",
+    "release:setup": "tsx scripts/release-setup.ts"
   },
   "devDependencies": {
     "@types/node": "^22.10.0",
@@ -27,5 +30,6 @@
     "onlyBuiltDependencies": [
       "esbuild"
     ]
-  }
+  },
+  "version": "0.2.0"
 }

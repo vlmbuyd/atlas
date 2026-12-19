@@ -1,8 +1,10 @@
 {
   "$schema": "../gen/schemas/desktop-schema.json",
   "identifier": "default",
-  "description": "atlas 창이 쓰는 권한. 고른 폴더와 홈 폴더 아래의 파일만 읽고 씁니다.",
-  "windows": ["main"],
+  "description": "atlas 창이 쓰는 권한. 고른 폴더와 홈 폴더 아래의 파일만 읽고 쓰고, 업데이트와 다시 시작을 할 수 있습니다.",
+  "windows": [
+    "main"
+  ],
   "permissions": [
     "core:default",
     "dialog:allow-open",
@@ -17,9 +19,21 @@
     "fs:allow-rename",
     "fs:allow-exists",
     "fs:allow-stat",
+    "dialog:allow-save",
+    "dialog:allow-message",
+    "opener:default",
+    "opener:allow-reveal-item-in-dir",
+    "opener:allow-open-url",
+    "process:allow-restart",
+    "updater:default",
+    "window-state:default",
     {
       "identifier": "fs:scope",
-      "allow": [{ "path": "$HOME/**" }]
+      "allow": [
+        {
+          "path": "$HOME/**"
+        }
+      ]
     }
   ]
 }

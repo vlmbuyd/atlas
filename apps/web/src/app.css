@@ -495,3 +495,133 @@ body {
     max-width: 30vw;
   }
 }
+
+/* 블로그로 보내기: 노트 고르기와 순서 미리 보기 */
+.app-select {
+  appearance: none;
+  padding-right: 34px;
+  background-image: linear-gradient(45deg, transparent 50%, var(--atlas-text-2) 50%), linear-gradient(135deg, var(--atlas-text-2) 50%, transparent 50%);
+  background-position: calc(100% - 18px) 18px, calc(100% - 13px) 18px;
+  background-size: 5px 5px;
+  background-repeat: no-repeat;
+}
+.app-select:disabled {
+  opacity: 0.6;
+}
+.app-order {
+  margin: 0;
+  padding: 10px 12px 10px 34px;
+  border-radius: 10px;
+  background: var(--atlas-surface-2, var(--atlas-surface));
+  font-size: 14px;
+  line-height: 1.7;
+  color: var(--atlas-text-2);
+}
+.app-order li[data-mine] {
+  color: var(--atlas-text);
+  font-weight: 600;
+}
+.app-order li[data-mine]::marker {
+  color: var(--atlas-accent);
+}
+.app-actions {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.app-actions > * {
+  flex: 1;
+}
+.app-secondary {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  height: 42px;
+  padding: 0 16px;
+  border-radius: 10px;
+  border: 1px solid var(--atlas-line-strong);
+  background: transparent;
+  color: var(--atlas-text);
+  font: 600 15px var(--atlas-font);
+  cursor: pointer;
+  text-decoration: none;
+}
+
+/* 데스크톱 앱: 새 버전 알림 */
+.app-update {
+  position: fixed;
+  z-index: 30;
+  left: 50%;
+  bottom: max(16px, env(safe-area-inset-bottom));
+  transform: translateX(-50%);
+  width: min(460px, calc(100% - 32px));
+  box-sizing: border-box;
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 14px 14px 14px 18px;
+  border-radius: 14px;
+  border: 1px solid var(--atlas-line-strong);
+  background: var(--atlas-surface);
+  color: var(--atlas-text);
+  box-shadow: var(--atlas-shadow-lift);
+  animation: atlas-pop 0.16s ease-out;
+}
+.app-update-text {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  font-size: 14px;
+  line-height: 1.45;
+}
+.app-update-text span {
+  color: var(--atlas-text-2);
+  font-size: 13px;
+}
+.app-update-actions {
+  display: flex;
+  gap: 6px;
+}
+.app-update-actions button {
+  height: 36px;
+  padding: 0 12px;
+}
+.app-row--between {
+  justify-content: space-between;
+  align-items: center;
+}
+.app-recent {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+}
+.app-recent button {
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 1px;
+  padding: 7px 10px;
+  border: 0;
+  border-radius: 8px;
+  background: none;
+  color: var(--atlas-text);
+  font: 14px var(--atlas-font);
+  text-align: left;
+  cursor: pointer;
+}
+.app-recent button:hover {
+  background: var(--atlas-accent-soft);
+}
+.app-recent small {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--atlas-text-3, var(--atlas-text-2));
+  font-size: 12px;
+}

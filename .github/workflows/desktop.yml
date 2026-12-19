@@ -1,8 +1,23 @@
 name: 데스크톱 앱 만들기
 
-# 필요할 때만 직접 돌립니다. Actions 탭에서 Run workflow를 누르면 macOS용 .dmg와 Windows용 설치 파일이 만들어집니다.
+# 앱 코드가 바뀌면 macOS와 Windows에서 빌드가 되는지 확인하고, 설치 파일을 결과물로 남깁니다.
+# 사용자에게 내보내는 릴리스는 release.yml 이 맡습니다. Actions 탭에서 Run workflow로 직접 돌려도 됩니다.
 on:
   workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - 'apps/desktop/**'
+      - 'apps/web/**'
+      - 'packages/core/**'
+      - 'packages/editor/**'
+      - 'packages/renderer/**'
+      - 'pnpm-lock.yaml'
+      - '.github/workflows/desktop.yml'
+
+concurrency:
+  group: desktop-${{ github.ref }}
+  cancel-in-progress: true
 
 permissions:
   contents: read
@@ -28,6 +43,9 @@ jobs:
       - uses: dtolnay/rust-toolchain@stable
         with:
           targets: ${{ matrix.os == 'macos-latest' && 'aarch64-apple-darwin,x86_64-apple-darwin' || '' }}
+      - uses: swatinem/rust-cache@v2
+        with:
+          workspaces: apps/desktop/src-tauri
       - run: pnpm install --frozen-lockfile
       - run: pnpm --filter @atlas/desktop tauri build ${{ matrix.args }}
       - uses: actions/upload-artifact@v4

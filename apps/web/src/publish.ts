@@ -1,8 +1,8 @@
-import { serializeCanvas, type CanvasData } from '@atlas/core';
+import { BLOG, BLOG_AUTHOR, mapPath, placeMap, readSeries, seriesPath, type Place, type Series, type SeriesMap } from '@atlas/core';
 
-// 블로그 저장소에 지도를 올립니다. 토큰은 이 브라우저의 localStorage에만 둡니다.
-export const BLOG = { owner: 'vlmbuyd', repo: 'vlmbuyd.github.io', branch: 'main', dir: 'content/maps' };
-const SIGNATURE = { name: 'vlmbuyd', email: 'vlmbuyd@users.noreply.github.com' };
+export { BLOG, blogText, checkForBlog, mapUrl, slugify, validSlug, type BlogProblem as Problem } from '@atlas/core';
+
+// 블로그 저장소에 지도를 올립니다. 토큰은 이 기기의 localStorage에만 둡니다.
 const TOKEN_KEY = 'atlas:github-token';
 
 export const getToken = () => {
@@ -17,40 +17,6 @@ export const setToken = (t: string) => {
   else localStorage.removeItem(TOKEN_KEY);
 };
 
-export const slugify = (name: string) =>
-  name
-    .toLowerCase()
-    .replace(/[^a-z0-9]+/g, '-')
-    .replace(/^-+|-+$/g, '');
-export const validSlug = (s: string) => /^[a-z0-9-]+$/.test(s);
-
-export type Problem = { level: 'block' | 'warn'; text: string };
-
-/** 블로그의 지도 읽기는 지금 글 카드와 그룹만 받습니다. 맞지 않는 곳을 미리 찾습니다. */
-export function checkForBlog(doc: CanvasData): Problem[] {
-  const out: Problem[] = [];
-  if (!doc.nodes.length) out.push({ level: 'block', text: '카드가 하나도 없어요.' });
-  const other = doc.nodes.filter((n) => n.type !== 'text' && n.type !== 'group');
-  if (other.length) {
-    const kinds = [...new Set(other.map((n) => (n.type === 'link' ? '링크와 그림' : '파일')))].join(', ');
-    out.push({ level: 'block', text: `블로그는 아직 글 카드와 그룹만 읽어요. ${kinds} 카드 ${other.length}장을 빼거나 글 카드로 바꿔 주세요.` });
-  }
-  const badColor = [...doc.nodes, ...doc.edges].filter((x) => x.color && !/^(?:[1-6]|#[a-f0-9]{6})$/i.test(x.color));
-  if (badColor.length) out.push({ level: 'block', text: `블로그가 읽지 못하는 색이 ${badColor.length}곳에 있어요.` });
-  const wiki = doc.nodes.some((n) => n.type === 'text' && /\[\[[^\]]+\]\]/.test(n.text));
-  if (wiki) out.push({ level: 'warn', text: '[[위키 링크]]는 블로그에서 그냥 글자로 보여요.' });
-  return out;
-}
-
-/** 블로그 형식에 맞게 다듬은 파일 내용 */
-export function blogText(doc: CanvasData) {
-  return serializeCanvas({
-    ...doc,
-    nodes: doc.nodes.map((n) => (n.color ? { ...n, color: n.color.toLowerCase() } : n)),
-    edges: doc.edges.map((e) => (e.color ? { ...e, color: e.color.toLowerCase() } : e)),
-  });
-}
-
 export class PublishError extends Error {}
 
 function explain(status: number) {
@@ -60,19 +26,20 @@ function explain(status: number) {
   return `GitHub가 요청을 받지 않았어요. (${status})`;
 }
 
-async function call(path: string, init: RequestInit = {}) {
+async function call(path: string, init: RequestInit & { raw?: boolean } = {}) {
   const token = getToken();
   if (!token) throw new PublishError('GitHub 토큰이 없어요. 설정에서 넣어 주세요.');
+  const { raw, ...rest } = init;
   let res: Response;
   try {
     res = await fetch(`https://api.github.com/repos/${BLOG.owner}/${BLOG.repo}${path}`, {
-      ...init,
+      ...rest,
       cache: 'no-store',
       headers: {
-        Accept: 'application/vnd.github+json',
+        Accept: raw ? 'application/vnd.github.raw+json' : 'application/vnd.github+json',
         Authorization: `Bearer ${token}`,
         'X-GitHub-Api-Version': '2022-11-28',
-        ...(init.body ? { 'Content-Type': 'application/json' } : {}),
+        ...(rest.body ? { 'Content-Type': 'application/json' } : {}),
       },
     });
   } catch {
@@ -80,31 +47,68 @@ async function call(path: string, init: RequestInit = {}) {
   }
   return res;
 }
-
-const toBase64 = (text: string) => {
-  const bytes = new TextEncoder().encode(text);
-  let bin = '';
-  for (let i = 0; i < bytes.length; i += 0x8000) bin += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
-  return btoa(bin);
-};
-const fromBase64 = (b64: string) => new TextDecoder().decode(Uint8Array.from(atob(b64.replace(/\s/g, '')), (c) => c.charCodeAt(0)));
-
-/** 블로그에 같은 이름의 지도가 있는지 봅니다. */
-export async function remoteMap(slug: string): Promise<{ sha: string; text: string } | undefined> {
-  const res = await call(`/contents/${BLOG.dir}/${slug}.canvas?ref=${BLOG.branch}`);
-  if (res.status === 404) return undefined;
+async function json<T>(path: string, init?: RequestInit) {
+  const res = await call(path, init);
   if (!res.ok) throw new PublishError(explain(res.status));
-  const body = (await res.json()) as { sha: string; content: string };
-  return { sha: body.sha, text: fromBase64(body.content) };
+  return (await res.json()) as T;
 }
 
-/** 블로그 저장소에 커밋합니다. 커밋 작성자는 vlmbuyd 하나뿐입니다. */
-export async function publishMap(slug: string, text: string, message: string, sha?: string) {
-  const res = await call(`/contents/${BLOG.dir}/${slug}.canvas`, {
-    method: 'PUT',
-    body: JSON.stringify({ message, content: toBase64(text), branch: BLOG.branch, sha, author: SIGNATURE, committer: SIGNATURE }),
-  });
+/** 블로그의 파일 하나. 없으면 undefined */
+async function readFile(path: string, ref: string = BLOG.branch) {
+  const res = await call(`/contents/${encodeURI(path)}?ref=${ref}`, { raw: true });
+  if (res.status === 404) return undefined;
   if (!res.ok) throw new PublishError(explain(res.status));
-  const body = (await res.json()) as { commit: { html_url: string } };
-  return body.commit.html_url;
+  return res.text();
+}
+
+/** 블로그에 같은 이름의 지도가 있으면 그 내용 */
+export const remoteMap = (id: string) => readFile(mapPath(id));
+
+/** 블로그의 노트(시리즈)와 거기 걸린 지도 목록 */
+export async function listSeries(): Promise<Series[]> {
+  const items = await json<{ name: string; type: string }[]>(`/contents/${BLOG.seriesDir}?ref=${BLOG.branch}`);
+  const files = items.filter((i) => i.type === 'file' && i.name.endsWith('.md'));
+  const all = await Promise.all(
+    files.map(async (f) => {
+      const id = f.name.slice(0, -3);
+      try {
+        return readSeries(id, (await readFile(seriesPath(id))) ?? '');
+      } catch {
+        return undefined;
+      }
+    }),
+  );
+  return all.filter((s): s is Series => !!s).sort((a, b) => a.title.localeCompare(b.title, 'ko'));
+}
+
+export type PublishPlan = { id: string; text: string; series?: { id: string; entry: SeriesMap; place: Place } };
+
+/**
+ * 지도 파일과 노트의 maps 목록을 한 커밋으로 올립니다. 커밋 작성자는 vlmbuyd 하나뿐입니다.
+ * 그사이 다른 커밋이 올라가 main 이 앞서 있으면 최신 노트 파일로 다시 계산해 한 번 더 올립니다.
+ */
+export async function publish(plan: PublishPlan, message: string): Promise<{ url?: string; unchanged: boolean }> {
+  for (let attempt = 0; attempt < 2; attempt++) {
+    const ref = await json<{ object: { sha: string } }>(`/git/ref/heads/${BLOG.branch}`);
+    const head = ref.object.sha;
+    const commit = await json<{ tree: { sha: string } }>(`/git/commits/${head}`);
+    const tree: { path: string; mode: '100644'; type: 'blob'; content: string }[] = [{ path: mapPath(plan.id), mode: '100644', type: 'blob', content: plan.text }];
+    if (plan.series) {
+      const md = await readFile(seriesPath(plan.series.id), head);
+      if (md === undefined) throw new PublishError('고른 노트 파일이 블로그에 없어요.');
+      const next = placeMap(md, plan.series.entry, plan.series.place);
+      if (next !== md) tree.push({ path: seriesPath(plan.series.id), mode: '100644', type: 'blob', content: next });
+    }
+    const newTree = await json<{ sha: string }>(`/git/trees`, { method: 'POST', body: JSON.stringify({ base_tree: commit.tree.sha, tree }) });
+    if (newTree.sha === commit.tree.sha) return { unchanged: true };
+    const date = new Date().toISOString();
+    const made = await json<{ sha: string; html_url: string }>(`/git/commits`, {
+      method: 'POST',
+      body: JSON.stringify({ message, tree: newTree.sha, parents: [head], author: { ...BLOG_AUTHOR, date }, committer: { ...BLOG_AUTHOR, date } }),
+    });
+    const moved = await call(`/git/refs/heads/${BLOG.branch}`, { method: 'PATCH', body: JSON.stringify({ sha: made.sha, force: false }) });
+    if (moved.ok) return { url: made.html_url, unchanged: false };
+    if (moved.status !== 422 || attempt === 1) throw new PublishError(explain(moved.status));
+  }
+  throw new PublishError(explain(422));
 }

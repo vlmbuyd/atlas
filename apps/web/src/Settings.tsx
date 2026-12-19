@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Btn, Icon } from '@atlas/editor';
 import { getToken, setToken } from './publish';
 
@@ -39,9 +39,26 @@ export function Sheet({ title, theme, onClose, children }: { title: string; them
   );
 }
 
-export function SettingsDialog({ prefs, setPrefs, theme, onClose }: { prefs: Prefs; setPrefs: (p: Partial<Prefs>) => void; theme: string; onClose: () => void }) {
+export function SettingsDialog({
+  prefs,
+  setPrefs,
+  theme,
+  onClose,
+  onCheckUpdate,
+}: {
+  prefs: Prefs;
+  setPrefs: (p: Partial<Prefs>) => void;
+  theme: string;
+  onClose: () => void;
+  /** 데스크톱 앱에서만 보입니다. */
+  onCheckUpdate?: () => void;
+}) {
   const [token, setTokenState] = useState(getToken());
   const [saved, setSaved] = useState(false);
+  const [version, setVersion] = useState<string>();
+  useEffect(() => {
+    if (onCheckUpdate) import('./desktop').then((d) => d.appVersion()).then(setVersion, () => undefined);
+  }, [onCheckUpdate]);
   return (
     <Sheet title="설정" theme={theme} onClose={onClose}>
       <section className="app-field">
@@ -70,7 +87,7 @@ export function SettingsDialog({ prefs, setPrefs, theme, onClose }: { prefs: Pre
       <section className="app-field">
         <span className="app-label">GitHub 토큰</span>
         <small className="app-help">
-          블로그로 보내기에 씁니다. vlmbuyd.github.io 저장소의 Contents 권한을 Read and write로 준 fine-grained 토큰을 넣어 주세요. 이 브라우저에만 저장됩니다.
+          블로그로 보내기에 씁니다. vlmbuyd.github.io 저장소의 Contents 권한을 Read and write로 준 fine-grained 토큰을 넣어 주세요. 이 기기에만 저장됩니다.
         </small>
         <div className="app-row">
           <input
@@ -96,6 +113,18 @@ export function SettingsDialog({ prefs, setPrefs, theme, onClose }: { prefs: Pre
           </button>
         </div>
       </section>
+      {onCheckUpdate && (
+        <section className="app-field">
+          <span className="app-label">버전</span>
+          <div className="app-row app-row--between">
+            <span>atlas {version ?? ''}</span>
+            <button type="button" className="app-secondary" onClick={onCheckUpdate}>
+              업데이트 확인
+            </button>
+          </div>
+          <small className="app-help">새 버전이 나오면 켤 때 알려 드리고, 누르면 받아서 다시 시작합니다.</small>
+        </section>
+      )}
     </Sheet>
   );
 }
