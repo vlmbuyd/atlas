@@ -124,7 +124,7 @@ export const AGENT_TOOLS: AgentTool[] = [
       required: ['mode'],
     },
   },
-  { name: 'group_cards', description: '카드들을 감싸는 이름 있는 상자를 만듭니다.', input_schema: { type: 'object', properties: { ids: IDS, label: str('상자 이름'), color: COLOR }, required: ['ids', 'label'] } },
+  { name: 'group_cards', description: '카드들을 감싸는 이름 있는 상자(섹션, 그룹)를 만듭니다.', input_schema: { type: 'object', properties: { ids: IDS, label: str('상자 이름'), color: COLOR }, required: ['ids', 'label'] } },
   { name: 'look_at', description: '화면을 옮겨 이 카드들을 보여 줍니다. ids를 비우면 지도 전체를 보여 줍니다.', input_schema: { type: 'object', properties: { ids: IDS } } },
 ];
 

@@ -238,6 +238,10 @@ textarea.atlas-editing {
   outline-offset: calc(6px / var(--atlas-k, 1));
   border-radius: 14px;
 }
+.atlas-marquee[data-section] {
+  border-radius: 14px;
+  border-width: calc(2px / var(--atlas-k, 1));
+}
 .atlas-marquee {
   position: absolute;
   background: var(--atlas-accent-soft);
@@ -670,6 +674,8 @@ textarea.atlas-editing {
 .atlas-editor[data-tool='text'] .atlas-node {
   cursor: text;
 }
+.atlas-editor[data-tool='section'],
+.atlas-editor[data-tool='section'] :is(.atlas-node, .atlas-group-label),
 .atlas-editor[data-tool='pen'],
 .atlas-editor[data-tool='pen'] .atlas-node {
   cursor: crosshair;

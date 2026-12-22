@@ -178,7 +178,7 @@ export function Toolbar(props: {
         <Btn label="링크 카드" onClick={props.onLink}>
           <Icon.Link />
         </Btn>
-        <Btn label="그룹 만들기" shortcut="⌘G" onClick={props.onGroup}>
+        <Btn label="섹션" shortcut="S" active={tool === 'section'} onClick={props.onGroup}>
           <Icon.Group />
         </Btn>
         <span className="atlas-sep" />
@@ -369,7 +369,8 @@ const KEYS: [string, string][] = [
   ['⌘] / ⌘[', '맨 앞으로 / 맨 뒤로'],
   ['⌥⌘C / ⌥⌘V', '꾸밈만 복사 / 붙이기'],
   ['⌥1부터 ⌥6, ⌥0', '색 바꾸기, 색 없애기'],
-  ['⌘G / ⇧⌘G', '그룹으로 묶기 / 풀기'],
+  ['S', '끌어서 섹션 그리기'],
+  ['⌘G / ⇧⌘G', '고른 카드를 섹션으로 묶기 / 풀기'],
   ['⌘C, ⌘X, ⌘V, ⌘D', '복사, 잘라내기, 붙여넣기, 복제'],
   ['⌘Z / ⇧⌘Z', '실행 취소 / 다시 실행'],
   ['방향키', '고른 카드 옮기기 (Shift는 크게)'],

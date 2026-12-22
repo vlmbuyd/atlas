@@ -370,31 +370,33 @@ svg.atlas-edges {
   left: calc(50% - 13px);
 }
 
-/* 그룹 */
+/* 섹션 (그룹 카드) */
 .atlas-node--group {
   background: color-mix(in srgb, var(--atlas-text) 3%, transparent);
-  border: 1.5px dashed var(--atlas-line-strong);
+  border: max(1.5px, calc(1px / var(--atlas-k, 1))) solid var(--atlas-line-strong);
   box-shadow: none;
-  border-radius: 18px;
+  border-radius: 14px;
 }
 .atlas-node--group[data-color] {
-  background: color-mix(in srgb, var(--atlas-card) 7%, transparent);
+  background: color-mix(in srgb, var(--atlas-card) 8%, transparent);
   border-color: color-mix(in srgb, var(--atlas-card) 60%, transparent);
-  border-style: solid;
 }
 .atlas-node--group[data-selected] {
-  border-style: solid;
   box-shadow: 0 0 0 calc(2px / var(--atlas-k, 1)) var(--atlas-accent);
 }
+/* 이름표는 지도를 줄여도 화면에서 같은 크기로 남아, 멀리서도 어디가 무엇인지 읽힙니다. */
 .atlas-group-label {
+  --label: max(1, calc(1 / var(--atlas-k, 1)));
   position: absolute;
+  z-index: 1;
   left: 0;
   bottom: 100%;
-  margin-bottom: 8px;
-  max-width: 100%;
-  padding: 4px 12px;
-  border-radius: 9px;
-  font-size: 22px;
+  transform: scale(var(--label)) translateY(-6px);
+  transform-origin: left bottom;
+  max-width: max(100% / var(--label), 130px);
+  padding: 4px 11px;
+  border-radius: 8px;
+  font-size: 18px;
   font-weight: 650;
   letter-spacing: -0.02em;
   line-height: 1.3;
@@ -406,8 +408,23 @@ svg.atlas-edges {
   box-sizing: border-box;
 }
 .atlas-node--group[data-color] .atlas-group-label {
-  color: var(--atlas-card);
-  background: color-mix(in srgb, var(--atlas-card) 14%, var(--atlas-surface));
+  color: #fff;
+  /* 밝은 색 이름표에는 어두운 글자를, 어두운 색에는 흰 글자를 씁니다. */
+  color: oklch(from var(--atlas-card) clamp(0.18, (0.7 - l) * 1000, 1) 0 0);
+  background: var(--atlas-card);
+}
+/* 글자가 읽히지 않을 만큼 멀어지면 카드는 상자만 남깁니다. 크게 쓴 글은 그대로 둡니다. */
+.atlas-node > .atlas-body {
+  transition: opacity 0.18s;
+}
+.atlas-world[data-far] .atlas-node:not([data-media], [data-editing], [style*='--atlas-size']) > .atlas-body {
+  opacity: 0;
+}
+.atlas-world[data-far] .atlas-node--text:not([data-color], [data-plain], [data-ink], [data-shape='diamond']) {
+  background: color-mix(in srgb, var(--atlas-text) 13%, var(--atlas-surface));
+}
+.atlas-world[data-far] .atlas-edge-label:not([data-section], [data-selected]) {
+  opacity: 0;
 }
 
 /* 마크다운 */
@@ -726,6 +743,10 @@ svg.atlas-edges {
   text-align: center;
   white-space: pre-wrap;
   word-break: keep-all;
+}
+/* 섹션을 잇는 선의 이름도 섹션 이름처럼 멀리서 읽힙니다. */
+.atlas-edge-label[data-section] {
+  transform: translate(-50%, -50%) scale(clamp(1, calc(1 / var(--atlas-k, 1)), 3.5));
 }
 .atlas-edge-label[data-selected] {
   border-color: var(--atlas-accent);

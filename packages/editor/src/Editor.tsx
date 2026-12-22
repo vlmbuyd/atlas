@@ -36,6 +36,8 @@ import {
   styleNode,
   toScreen,
   toWorld,
+  growSections,
+  sectionAt,
   zoomAt,
   type Box,
   type Camera,
@@ -49,7 +51,7 @@ import {
   type Point,
   type Side,
 } from '@atlas/core';
-import { AssetsContext, Glide, Pinch, Scene, Speed, foldSides, gridBackground, inkPath, isImagePath, useSize, useWheel, type Assets } from '@atlas/renderer';
+import { AssetsContext, FAR, Glide, Pinch, Scene, Speed, foldSides, gridBackground, inkPath, isImagePath, useSize, useWheel, type Assets } from '@atlas/renderer';
 import { EditorStore, useEditorState, type Tool } from './store';
 import { fromClipboard, imageSize, isUrl, linkNode, textNode, toClipboard } from './actions';
 import { Btn, HelpSheet, Minimap, OutlineDialog, PresentBar, SearchPalette, Toolbar, ZoomControls, type Pen } from './Chrome';
@@ -104,6 +106,7 @@ type Gesture =
   | { kind: 'rewire'; edge: CanvasEdge; end: 'from' | 'to'; moved: boolean }
   | { kind: 'write'; world: Point; screen: Point }
   | { kind: 'draw' }
+  | { kind: 'section'; start: Point; screen: Point; moved: boolean }
   | { kind: 'none' };
 
 const PREFS_KEY = 'atlas:editor-prefs';
@@ -485,7 +488,7 @@ export function Editor(props: EditorProps) {
       if (g.kind === 'move' || g.kind === 'resize') store.end();
       if ('timer' in g) clearTimeout(g.timer);
       gesture.current = { kind: 'none' };
-      store.set({ guides: undefined, wire: undefined, marquee: undefined, stroke: undefined });
+      store.set({ guides: undefined, wire: undefined, marquee: undefined, stroke: undefined, into: undefined });
       return;
     }
     const world = toWorld(store.state.cam, p);
@@ -503,6 +506,11 @@ export function Editor(props: EditorProps) {
       gesture.current = { kind: 'draw' };
       store.select();
       store.set({ stroke: [world.x, world.y] });
+      return;
+    }
+    if (tool === 'section') {
+      gesture.current = { kind: 'section', start: world, screen: p, moved: false };
+      store.select();
       return;
     }
     const end = t.closest<HTMLElement>('[data-end]');
@@ -626,6 +634,14 @@ export function Editor(props: EditorProps) {
         store.set({ marquee: box, selectedNodes: ids, selectedEdges: new Set() });
         return;
       }
+      case 'section': {
+        if (!g.moved && Math.hypot(p.x - g.screen.x, p.y - g.screen.y) < 6) return;
+        g.moved = true;
+        const snap = (v: number) => (prefs.grid && !e.altKey ? snapToGrid(v) : Math.round(v));
+        const [x1, y1, x2, y2] = [g.start.x, g.start.y, world.x, world.y].map(snap);
+        store.set({ marquee: { x: Math.min(x1, x2), y: Math.min(y1, y2), width: Math.abs(x2 - x1), height: Math.abs(y2 - y1) } });
+        return;
+      }
       case 'move': {
         if (!g.moved && Math.hypot(p.x - g.screen.x, p.y - g.screen.y) < (g.touch ? 7 : 3)) return;
         if (!g.moved) {
@@ -637,7 +653,10 @@ export function Editor(props: EditorProps) {
         const raw = { x: world.x - g.start.x, y: world.y - g.start.y };
         const { delta, guides } = snapMove(store.folds.hidden.size ? g.doc.nodes.filter((n) => !store.folds.hidden.has(n.id)) : g.doc.nodes, g.box, g.ids, raw, cam.k, prefs.grid && !e.altKey);
         const nodes = g.doc.nodes.map((n) => (g.ids.has(n.id) ? { ...n, x: n.x + delta.x, y: n.y + delta.y } : n));
-        store.preview({ ...g.doc, nodes }, { guides });
+        // 섹션째 옮길 때는 다른 섹션에 넣지 않습니다.
+        const cards = nodes.filter((n) => store.state.selectedNodes.has(n.id));
+        const into = cards.some((n) => n.type === 'group') ? undefined : cards.map((n) => sectionAt(nodes, n, g.ids)?.id).find(Boolean);
+        store.preview({ ...g.doc, nodes }, { guides, into });
         return;
       }
       case 'resize': {
@@ -728,11 +747,21 @@ export function Editor(props: EditorProps) {
       case 'marquee':
         store.set({ marquee: undefined });
         break;
+      case 'section': {
+        const box = store.state.marquee;
+        store.set({ marquee: undefined, tool: 'select' });
+        if (!g.moved) store.groupSelection(g.start);
+        else if (box) store.addSection({ ...box, width: Math.max(box.width, 80), height: Math.max(box.height, 60) });
+        break;
+      }
       case 'move':
-        if (g.moved) store.end();
+        if (g.moved) {
+          store.preview({ ...store.doc, nodes: growSections(store.doc.nodes, g.ids) });
+          store.end();
+        }
         else if (g.toggle) store.toggleNode(g.toggle);
         else if (g.only) store.select([g.only]);
-        store.set({ guides: undefined });
+        store.set({ guides: undefined, into: undefined });
         break;
       case 'resize':
         store.end();
@@ -1036,10 +1065,16 @@ export function Editor(props: EditorProps) {
         ...(nodes.length > 1
           ? [
               { id: 'chain', name: '왼쪽부터 차례로 잇기', run: chain },
-              { id: 'group', name: '그룹으로 묶기', hint: '⌘G', run: () => void store.groupSelection() },
+              { id: 'group', name: '섹션으로 묶기', hint: '⌘G', run: () => void store.groupSelection() },
             ]
           : []),
-        ...(nodes.some((x) => x.type === 'group') ? [{ id: 'ungroup', name: '그룹 풀기', hint: '⇧⌘G', run: () => store.ungroup() }] : []),
+        ...(n?.type === 'group'
+          ? [
+              { id: 'zoom', name: '이 섹션 크게 보기', hint: '⇧2', run: () => fitTo([n]) },
+              { id: 'hug', name: '안에 든 카드에 맞추기', run: () => store.hugSection(n.id) },
+            ]
+          : []),
+        ...(nodes.some((x) => x.type === 'group') ? [{ id: 'ungroup', name: '섹션 풀기', hint: '⇧⌘G', run: () => store.ungroup() }] : []),
         'line',
         { id: 'copy', name: '복사', hint: '⌘C', run: () => copyText() },
         { id: 'cut', name: '잘라내기', hint: '⌘X', run: () => copyText(true) },
@@ -1063,6 +1098,7 @@ export function Editor(props: EditorProps) {
     return [
       { id: 'write', name: '여기에 바로 쓰기', hint: 'T', run: () => writeAt(world) },
       { id: 'card', name: '여기에 카드', hint: 'N', run: () => addShape('card', world) },
+      { id: 'section', name: '여기에 섹션', hint: 'S', run: () => void store.groupSelection(world) },
       { id: 'paste', name: '여기에 붙여넣기', hint: '⌘V', run: () => pasteHere(world) },
       { id: 'all', name: '모두 고르기', hint: '⌘A', run: () => store.select(store.visible.map((n) => n.id)) },
       'line',
@@ -1159,6 +1195,7 @@ export function Editor(props: EditorProps) {
       else if (e.code === 'KeyN') addShapeCenter('card');
       else if (e.code === 'KeyT') store.set({ tool: 'text' });
       else if (e.code === 'KeyP') store.set({ tool: 'pen' });
+      else if (e.code === 'KeyS') store.set({ tool: 'section' });
       else if (k === '?') setOverlay('help');
       else if (k === ' ') {
         if (!e.repeat) setSpace(true);
@@ -1203,7 +1240,7 @@ export function Editor(props: EditorProps) {
   const single = selectedList.length === 1 ? selectedList[0] : undefined;
   const busy = gesture.current.kind === 'rewire' || gesture.current.kind === 'move' || gesture.current.kind === 'resize' || !!s.marquee || !!s.wire;
   const atShown = (id?: string) => (id ? shown.find((n) => n.id === id) : undefined);
-  const portNode = !s.editing && !present && s.tool === 'select' ? (s.wire ? undefined : (atShown(s.hovered) ?? (single && single.type !== 'group' ? single : undefined))) : undefined;
+  const portNode = !s.editing && !present && s.tool === 'select' ? (s.wire ? undefined : (atShown(s.hovered) ?? single)) : undefined;
   const wired = !busy && !s.editing && s.selectedEdges.size === 1 && !sel.size ? doc.edges.find((e) => s.selectedEdges.has(e.id)) : undefined;
   const wiredPath = useMemo(() => {
     const a = wired && shown.find((n) => n.id === wired.fromNode),
@@ -1219,7 +1256,7 @@ export function Editor(props: EditorProps) {
     if (selBox) {
       const a = toScreen(cam, { x: selBox.x, y: selBox.y });
       const b = toScreen(cam, { x: selBox.x + selBox.width, y: selBox.y + selBox.height });
-      top = a.y - (single?.type === 'group' ? 44 * cam.k : 0);
+      top = a.y - (single?.type === 'group' ? 40 * Math.max(cam.k, 1) : 0);
       bottom = b.y;
       mid = (a.x + b.x) / 2;
       left = a.x;
@@ -1304,7 +1341,7 @@ export function Editor(props: EditorProps) {
           else pasteText(e.dataTransfer.getData('text/uri-list') || e.dataTransfer.getData('text/plain'), at);
         }}
       >
-        <div className="atlas-world" style={{ transform: `translate(${cam.x}px, ${cam.y}px) scale(${cam.k})`, '--atlas-k': cam.k } as CSSProperties}>
+        <div className="atlas-world" data-far={cam.k < FAR || undefined} style={{ transform: `translate(${cam.x}px, ${cam.y}px) scale(${cam.k})`, '--atlas-k': cam.k } as CSSProperties}>
           <Scene
             nodes={shown}
             edges={doc.edges}
@@ -1317,7 +1354,7 @@ export function Editor(props: EditorProps) {
             selectedNodes={s.selectedNodes}
             selectedEdges={s.selectedEdges}
             hovered={s.hovered}
-            target={s.wire?.target}
+            target={s.wire?.target ?? s.into}
             editingId={s.editing?.kind === 'node' ? s.editing.id : undefined}
             renderEditor={editor}
             editingEdgeId={s.editing?.kind === 'edge' ? s.editing.id : undefined}
@@ -1363,7 +1400,7 @@ export function Editor(props: EditorProps) {
                   const a = anchor(portNode, side);
                   return <div key={side} className="atlas-port" data-port={side} data-node={portNode.id} style={{ left: a.x, top: a.y }} />;
                 })}
-              {s.marquee && <div className="atlas-marquee" style={{ left: s.marquee.x, top: s.marquee.y, width: s.marquee.width, height: s.marquee.height }} />}
+              {s.marquee && <div className="atlas-marquee" data-section={s.tool === 'section' || undefined} style={{ left: s.marquee.x, top: s.marquee.y, width: s.marquee.width, height: s.marquee.height }} />}
             </div>
           </Scene>
         </div>
@@ -1418,7 +1455,7 @@ export function Editor(props: EditorProps) {
           tool={s.tool}
           setTool={(tool: Tool) => store.set({ tool })}
           onShape={addShapeCenter}
-          onGroup={() => store.groupSelection()}
+          onGroup={() => (store.selectedNodeList.length ? void store.groupSelection() : store.set({ tool: s.tool === 'section' ? 'select' : 'section' }))}
           onImage={() => fileInput.current?.click()}
           onLink={() => {
             const node = linkNode(store.viewCenter(), '');

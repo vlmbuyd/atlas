@@ -19,7 +19,7 @@ import {
 } from '@atlas/core';
 import { easeOut, reducedMotion } from '@atlas/renderer';
 
-export type Tool = 'select' | 'hand' | 'text' | 'pen';
+export type Tool = 'select' | 'hand' | 'text' | 'pen' | 'section';
 export type Editing = { kind: 'node' | 'edge'; id: string; fresh?: boolean };
 export type Wire = { from: string; side: Side; to: Point; target?: string; targetSide?: Side; /** 이미 있는 선의 끝을 옮기는 중이면 그 선 */ edge?: string };
 
@@ -35,6 +35,8 @@ export type EditorState = {
   guides?: Guides;
   wire?: Wire;
   marquee?: Box;
+  /** 끌고 있는 카드가 들어갈 섹션 */
+  into?: string;
   /** 펜으로 긋고 있는 점들 [x0, y0, …] */
   stroke?: number[];
   /** 움직이는 중인 카드의 지금 자리. 문서에는 이미 끝난 자리가 들어 있습니다. */
@@ -325,7 +327,7 @@ export class EditorStore {
     );
   }
 
-  /** 고른 카드를 감싸는 그룹을 만듭니다. 아무것도 고르지 않았으면 화면 가운데에 빈 그룹을 둡니다. */
+  /** 고른 카드를 감싸는 섹션을 만듭니다. 아무것도 고르지 않았으면 화면 가운데에 빈 섹션을 둡니다. */
   groupSelection(at?: Point) {
     const ids = [...this.state.selectedNodes];
     const box =
@@ -334,9 +336,19 @@ export class EditorStore {
         const c = at ?? this.viewCenter();
         return { x: snapToGrid(c.x - 300), y: snapToGrid(c.y - 200), width: 600, height: 400 };
       })();
+    return this.addSection(box);
+  }
+  addSection(box: Box) {
     const group: CanvasNode = { id: newId(), type: 'group', label: '', ...box };
     this.addNode(group, { edit: true });
     return group;
+  }
+  /** 섹션을 안에 든 카드에 맞춰 줄이거나 늘립니다. */
+  hugSection(id: string) {
+    const g = this.node(id);
+    const nodes = this.state.doc.nodes;
+    const box = g && groupBox(nodes, childrenOf(g, nodes).map((n) => n.id));
+    if (box) this.updateNodes((n) => ({ ...n, ...box }), new Set([id]));
   }
 
   ungroup() {

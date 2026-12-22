@@ -139,7 +139,7 @@ export function nodeTitle(node: CanvasNode) {
           .find(Boolean) ?? '빈 카드'
       );
     case 'group':
-      return node.label || '그룹';
+      return node.label || '섹션';
     case 'link':
       return node.url;
     case 'file':

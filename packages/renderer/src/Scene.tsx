@@ -143,6 +143,9 @@ export function foldSides(doc: { nodes: readonly CanvasNode[]; edges: readonly C
   }
   return out;
 }
+/** 이보다 멀어지면 카드의 글자를 감춥니다. */
+export const FAR = 0.3;
+
 type CardProps = { node: CanvasNode; state?: NodeState; editor?: ReactNode; inset?: number; fold?: Fold; onUnfold?: (id: string) => void };
 
 const sameState = (a: NodeState = {}, b: NodeState = {}) => a.selected === b.selected && a.hovered === b.hovered && a.target === b.target && a.dim === b.dim && a.entering === b.entering && a.leaving === b.leaving;
@@ -337,6 +340,7 @@ export const Scene = memo(function Scene(props: SceneProps) {
     return ids;
   }, [spotlight, edges, nodes]);
   const { back, front } = useMemo(() => stackNodes(nodes), [nodes]);
+  const sections = useMemo(() => new Set(nodes.filter((n) => n.type === 'group').map((n) => n.id)), [nodes]);
   const insets = useMemo(() => (props.fitText ? diagramInsets(nodes) : undefined), [nodes, props.fitText]);
   const backRef = useRef<HTMLDivElement>(null);
   const frontRef = useRef<HTMLDivElement>(null);
@@ -391,6 +395,7 @@ export const Scene = memo(function Scene(props: SceneProps) {
               key={e.id}
               className="atlas-edge-label"
               data-edge-label={e.id}
+              data-section={sections.has(e.fromNode) || sections.has(e.toNode) || undefined}
               data-selected={selectedEdges?.has(e.id) || undefined}
               data-entering={props.entering?.has(e.id) || undefined}
               style={{ left: path.mid.x, top: path.mid.y, '--atlas-edge': cssColor(e.color) } as CSSProperties}

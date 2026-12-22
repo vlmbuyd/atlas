@@ -14,7 +14,7 @@ import {
   type CanvasNode,
   type Point,
 } from '@atlas/core';
-import { AssetsContext, Scene, foldSides, type Assets } from './Scene';
+import { AssetsContext, FAR, Scene, foldSides, type Assets } from './Scene';
 import { Glide, Pinch, Speed, gridBackground, useSize, useWheel } from './gestures';
 
 type View = { width: number; height: number };
@@ -339,6 +339,7 @@ export const CanvasView = forwardRef<CanvasViewHandle, CanvasViewProps>(function
       >
         <div
           className="atlas-world"
+          data-far={cam.k < FAR || undefined}
           style={{ transform: `translate(${cam.x}px, ${cam.y}px) scale(${cam.k})`, '--atlas-k': cam.k, visibility: size.width ? undefined : 'hidden' } as CSSProperties}
         >
           <Scene nodes={data.nodes} edges={data.edges} spotlight={focused} fitText={fitText} folds={folds} onUnfold={unfold} />

@@ -211,6 +211,40 @@ function applyOffsets(nodes: CanvasNode[], roots: CanvasNode[], offsets: Map<str
   });
 }
 
+/** 카드 가운데가 들어 있는 가장 작은 섹션. 옮기는 섹션 자신은 빼고 찾습니다. */
+export function sectionAt(nodes: readonly CanvasNode[], card: Box, moving: ReadonlySet<string>) {
+  const x = card.x + card.width / 2,
+    y = card.y + card.height / 2;
+  return nodes
+    .filter((n) => n.type === 'group' && !moving.has(n.id) && x > n.x && x < n.x + n.width && y > n.y && y < n.y + n.height)
+    .sort((a, b) => a.width * a.height - b.width * b.height)[0];
+}
+
+/** 섹션에 걸쳐 놓은 카드가 쏙 들어가게 섹션을 늘립니다. 그 섹션을 품은 바깥 섹션도 함께 늘립니다. */
+export function growSections(nodes: CanvasNode[], moved: ReadonlySet<string>, pad = 24): CanvasNode[] {
+  const size = new Map<string, Box>();
+  const now = (n: CanvasNode): Box => size.get(n.id) ?? n;
+  const grow = (g: CanvasNode, inner: Box) => {
+    if (contains(now(g), inner)) return;
+    const b = now(g);
+    const x = Math.min(b.x, inner.x - pad),
+      y = Math.min(b.y, inner.y - pad);
+    const right = Math.max(b.x + b.width, inner.x + inner.width + pad),
+      bottom = Math.max(b.y + b.height, inner.y + inner.height + pad);
+    const outer = nodes.filter((o) => o.type === 'group' && o.id !== g.id && !moved.has(o.id) && contains(now(o), b) && !contains(b, now(o)));
+    size.set(g.id, { x, y, width: right - x, height: bottom - y });
+    for (const o of outer) grow(o, now(g));
+  };
+  for (const n of nodes) {
+    if (!moved.has(n.id) || n.type === 'group') continue;
+    // 섹션째 옮기는 카드는 그 섹션 안에 그대로 있습니다.
+    if (nodes.some((g) => g.type === 'group' && moved.has(g.id) && contains(g, n))) continue;
+    const g = sectionAt(nodes, n, moved);
+    if (g) grow(g, n);
+  }
+  return size.size ? nodes.map((n) => (size.has(n.id) ? { ...n, ...size.get(n.id)! } : n)) : nodes;
+}
+
 /** 고른 카드를 감싸는 그룹 상자. 이름표 자리를 위에 조금 더 둡니다. */
 export function groupBox(nodes: CanvasNode[], ids: string[], pad = 40): Box | undefined {
   const box = boundsOf(nodes.filter((n) => ids.includes(n.id)));

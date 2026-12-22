@@ -66,7 +66,7 @@ export function NodeEditor({ node, store, onDone, onChild }: { node: CanvasNode;
   };
   const common = { className: 'atlas-editing', onBlur: onDone, onKeyDown: keys, onPointerDown: (e: React.PointerEvent) => e.stopPropagation(), spellCheck: false };
   if (node.type === 'group')
-    return <input ref={ref} {...common} value={node.label ?? ''} placeholder="그룹 이름" onChange={(e) => store.updateNodes((n) => ({ ...n, label: e.target.value }), ids, false)} />;
+    return <input ref={ref} {...common} value={node.label ?? ''} placeholder="섹션 이름" onChange={(e) => store.updateNodes((n) => ({ ...n, label: e.target.value }), ids, false)} />;
   if (node.type === 'link')
     return (
       <div className="atlas-link-edit">
