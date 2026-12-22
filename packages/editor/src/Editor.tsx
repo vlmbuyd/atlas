@@ -1,22 +1,38 @@
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import {
+  CARD,
   OPPOSITE,
   align,
   anchor,
   arrange,
   boundsOf,
+  center,
+  colorBranches,
   contains,
+  cssColor,
+  descendants,
   distribute,
   fitBox,
+  fontSizeOf,
+  fromOutline,
+  isInk,
+  isPlain,
+  layoutTree,
   looseCurve,
-  moveSet,
   nearestSide,
   newId,
+  nextSpot,
   overlaps,
   pointIn,
+  readingOrder,
+  routeEdge,
+  sideFor,
+  sizeForNode,
   snapMove,
   snapResize,
   snapToGrid,
+  styleEdge,
+  styleNode,
   toScreen,
   toWorld,
   zoomAt,
@@ -25,14 +41,20 @@ import {
   type CanvasData,
   type CanvasEdge,
   type CanvasNode,
+  type FontName,
   type Handle,
+  type LayoutMode,
+  type NodeStyle,
   type Point,
   type Side,
 } from '@atlas/core';
-import { AssetsContext, Pinch, Scene, gridBackground, isImagePath, useSize, useWheel, type Assets } from '@atlas/renderer';
+import { AssetsContext, Glide, Pinch, Scene, Speed, foldSides, gridBackground, inkPath, isImagePath, useSize, useWheel, type Assets } from '@atlas/renderer';
 import { EditorStore, useEditorState, type Tool } from './store';
-import { CARD, fromClipboard, imageSize, isUrl, linkNode, nextSpot, textNode, toClipboard } from './actions';
-import { HelpSheet, Minimap, SearchPalette, SelectionBar, Toolbar, ZoomControls, Btn } from './Chrome';
+import { fromClipboard, imageSize, isUrl, linkNode, textNode, toClipboard } from './actions';
+import { Btn, HelpSheet, Minimap, OutlineDialog, PresentBar, SearchPalette, Toolbar, ZoomControls, type Pen } from './Chrome';
+import { LayoutButtons, SelectionBar, type LineLook, type LinePatch, type ShapeName } from './Panels';
+import { ContextMenu, type Command, type MenuItem } from './Menu';
+import { EdgeLabelEditor, NodeEditor, refit } from './text';
 import { Icon } from './icons';
 
 export type ImageResult = { file: string } | { url: string } | undefined;
@@ -55,25 +77,42 @@ export type EditorProps = {
   wheelZoom?: boolean;
   /** 카드 크기에 맞춰 글자 크기를 줄입니다. 뷰어의 fitText와 같습니다. */
   fitText?: boolean;
+  /** 앱이 더하는 일. ⌘K와 오른쪽 버튼 메뉴에 함께 나옵니다. */
+  commands?: Command[];
   /** 바깥에서 편집기를 다룰 때 씁니다. */
-  storeRef?: React.MutableRefObject<EditorStore | null>;
+  handleRef?: React.MutableRefObject<EditorHandle | null>;
+};
+
+export type EditorHandle = {
+  store: EditorStore;
+  root: () => HTMLElement | null;
+  /** 밖에서 바꾼 문서를 넣습니다. 쓰던 글은 먼저 마무리하고, 실행 취소 한 단계로 남깁니다. */
+  apply: (change: (doc: CanvasData) => CanvasData, fit?: readonly string[]) => Promise<void>;
+  /** 이 카드들이 보이도록 화면을 옮깁니다. 비우면 전체를 보여 줍니다. */
+  reveal: (ids?: readonly string[]) => void;
+  finish: () => void;
+  run: (id: string) => void;
 };
 
 type Gesture =
   | { kind: 'pan'; last: Point; start: Point; moved: boolean; touch: boolean; timer?: number }
   | { kind: 'marquee'; start: Point; base: Set<string> }
-  | { kind: 'move'; start: Point; screen: Point; ids: Set<string>; box: Box; doc: CanvasData; moved: boolean; toggle?: string; timer?: number; touch: boolean }
+  | { kind: 'move'; start: Point; screen: Point; ids: Set<string>; box: Box; doc: CanvasData; moved: boolean; toggle?: string; /** 움직이지 않고 떼면 이 카드만 고릅니다. */ only?: string; timer?: number; touch: boolean }
   | { kind: 'resize'; start: Point; node: CanvasNode; handle: Handle; doc: CanvasData }
   | { kind: 'wire'; from: string; side: Side; screen: Point; moved: boolean }
+  | { kind: 'rewire'; edge: CanvasEdge; end: 'from' | 'to'; moved: boolean }
+  | { kind: 'write'; world: Point; screen: Point }
+  | { kind: 'draw' }
   | { kind: 'none' };
 
 const PREFS_KEY = 'atlas:editor-prefs';
-type Prefs = { grid: boolean; minimap: boolean };
+type Prefs = { grid: boolean; minimap: boolean; font: FontName | 'sans'; line: LineLook; pen: Pen };
+const DEFAULTS: Prefs = { grid: true, minimap: false, font: 'hand', line: {}, pen: { size: 4 } };
 function loadPrefs(): Prefs {
   try {
-    return { grid: true, minimap: typeof window !== 'undefined' && window.innerWidth > 900, ...JSON.parse(localStorage.getItem(PREFS_KEY) ?? '{}') };
+    return { ...DEFAULTS, ...JSON.parse(localStorage.getItem(PREFS_KEY) ?? '{}') };
   } catch {
-    return { grid: true, minimap: true };
+    return DEFAULTS;
   }
 }
 
@@ -84,6 +123,11 @@ const isTyping = (t: EventTarget | null) => {
 const mod = (e: KeyboardEvent | React.KeyboardEvent) => e.metaKey || e.ctrlKey;
 const HANDLES: Handle[] = ['nw', 'n', 'ne', 'e', 'se', 's', 'sw', 'w'];
 const SIDES: Side[] = ['top', 'right', 'bottom', 'left'];
+const SHAPE_SIZE: Record<string, { width: number; height: number }> = { pill: { width: 200, height: 60 }, circle: { width: 200, height: 120 }, diamond: { width: 220, height: 140 }, note: { width: 200, height: 160 } };
+const isMedia = (n: CanvasNode) => isInk(n) || (n.type === 'file' && isImagePath(n.file)) || (n.type === 'link' && isImagePath(n.url));
+type Look = { color?: string; node?: NodeStyle; edge?: LineLook };
+let copiedLook: Look | undefined;
+const nextFrame = () => new Promise<void>((r) => requestAnimationFrame(() => r()));
 
 function readDataUrl(file: Blob) {
   return new Promise<string>((resolve, reject) => {
@@ -97,7 +141,6 @@ function readDataUrl(file: Blob) {
 export function Editor(props: EditorProps) {
   const [store] = useState(() => new EditorStore(props.value));
   store.onChange = props.onChange;
-  if (props.storeRef) props.storeRef.current = store;
   const s = useEditorState(store);
   const { doc, cam, view } = s;
   const root = useRef<HTMLDivElement>(null);
@@ -111,53 +154,62 @@ export function Editor(props: EditorProps) {
       } catch {}
       return next;
     });
-  const [overlay, setOverlay] = useState<'search' | 'help'>();
+  store.line = prefs.line;
+  const [overlay, setOverlay] = useState<'search' | 'help' | 'outline'>();
+  const [menu, setMenu] = useState<{ at: Point; items: MenuItem[] }>();
+  const closeMenu = useCallback(() => setMenu(undefined), []);
+  const [present, setPresent] = useState<{ steps: string[]; i: number; back: Camera }>();
   const [space, setSpace] = useState(false);
   const [panning, setPanning] = useState(false);
   const gesture = useRef<Gesture>({ kind: 'none' });
   const pinch = useRef(new Pinch());
+  const speed = useRef(new Speed());
   const pointer = useRef<Point | undefined>(undefined);
   const lastTap = useRef<{ t: number; p: Point } | undefined>(undefined);
   const lastPointer = useRef('mouse');
   /** 편집기 밖(앱의 서랍이나 설정 창)에 초점이 있으면 단축키를 받지 않습니다. */
   const outside = (t: EventTarget | null) => t instanceof Node && t !== document.body && !root.current?.contains(t);
-  const anim = useRef<number>(0);
   const assets = props.assets ?? {};
 
   // 카메라
 
-  const setCam = useCallback((c: Camera | ((c: Camera) => Camera)) => {
-    cancelAnimationFrame(anim.current);
-    store.set({ cam: typeof c === 'function' ? c(store.state.cam) : c });
-  }, [store]);
-  const animateTo = useCallback(
-    (target: Camera) => {
-      cancelAnimationFrame(anim.current);
-      const from = store.state.cam;
-      const t0 = performance.now();
-      const step = (t: number) => {
-        // requestAnimationFrame 이 넘기는 시각은 그 프레임이 시작한 때라 t0 보다 앞설 수 있습니다. 0 아래로 내려가면 확대가 크게 튀어서 막아 둡니다.
-        const p = Math.max(0, Math.min(1, (t - t0) / 260));
-        const e = 1 - Math.pow(1 - p, 3);
-        store.set({ cam: { x: from.x + (target.x - from.x) * e, y: from.y + (target.y - from.y) * e, k: from.k + (target.k - from.k) * e } });
-        if (p < 1) anim.current = requestAnimationFrame(step);
-      };
-      anim.current = requestAnimationFrame(step);
-    },
-    [store],
+  const [glide] = useState(
+    () =>
+      new Glide(
+        () => store.state.cam,
+        (cam) => store.set({ cam }),
+      ),
   );
+  useEffect(() => () => glide.stop(), [glide]);
+  const setCam = useCallback(
+    (c: Camera | ((c: Camera) => Camera)) => {
+      glide.stop();
+      store.set({ cam: typeof c === 'function' ? c(store.state.cam) : c });
+    },
+    [store, glide],
+  );
+  const animateTo = useCallback((target: Camera) => glide.to(target), [glide]);
   const fitTo = useCallback(
     (nodes: readonly CanvasNode[], animate = true) => {
       const box = boundsOf(nodes);
       const v = store.state.view;
       if (!v.width) return;
-      const target = box ? fitBox(box, v, Math.min(64, v.width / 10), 1) : { x: v.width / 2, y: v.height / 2, k: 1 };
+      // 위아래 막대에 가리지 않는 자리에 맞춥니다.
+      const top = Math.min(56, v.height * 0.1),
+        bottom = Math.min(80, v.height * 0.12);
+      const inner = box && fitBox(box, { width: v.width, height: v.height - top - bottom }, Math.min(44, v.width / 12), 1);
+      const target = inner ? { ...inner, y: inner.y + top } : { x: v.width / 2, y: v.height / 2, k: 1 };
       if (animate) animateTo(target);
       else store.set({ cam: target });
     },
     [animateTo, store],
   );
   const focusNode = (n: CanvasNode) => {
+    // 접은 가지 속에 있으면 거기까지 펼칩니다.
+    if (store.folds.hidden.has(n.id)) {
+      const over = store.doc.nodes.filter((x) => x.branchFolded && descendants(store.doc, x.id).has(n.id)).map((x) => x.id);
+      toggleFold(over);
+    }
     const v = store.state.view;
     const k = Math.min(1.5, Math.max(0.5, Math.min((v.width - 80) / n.width, (v.height - 200) / n.height)));
     animateTo({ k, x: v.width / 2 - (n.x + n.width / 2) * k, y: v.height / 2 - (n.y + n.height / 2) * k });
@@ -183,7 +235,8 @@ export function Editor(props: EditorProps) {
   useWheel(
     root,
     (w) => {
-      if (w.kind === 'zoom') setCam((c) => zoomAt(c, w.factor, w.at));
+      if (w.kind === 'zoom' && w.step) glide.chase((c) => zoomAt(c, w.factor, w.at));
+      else if (w.kind === 'zoom') setCam((c) => zoomAt(c, w.factor, w.at));
       else setCam((c) => ({ ...c, x: c.x + w.dx, y: c.y + w.dy }));
     },
     props.wheelZoom,
@@ -199,35 +252,55 @@ export function Editor(props: EditorProps) {
   const finishEditing = useCallback(() => {
     const editing = store.state.editing;
     if (!editing) return;
-    if (editing.fresh && editing.kind === 'node') {
-      const n = store.node(editing.id);
-      const empty = n && ((n.type === 'text' && !n.text.trim()) || (n.type === 'link' && !n.url.trim()));
-      if (empty) {
-        store.end();
+    const n = editing.kind === 'node' ? store.node(editing.id) : undefined;
+    const empty = n && ((n.type === 'text' && !n.ink && !n.text.trim()) || (n.type === 'link' && !n.url.trim()));
+    if (empty && (editing.fresh || isPlain(n))) {
+      // 비워 둔 새 카드는 없던 일로 하고, 글을 다 지운 바로 쓴 글은 함께 지웁니다.
+      if (editing.fresh) {
         store.set({ editing: undefined });
-        store.discard();
+        store.cancel();
         store.select();
-        root.current?.focus({ preventScroll: true });
-        return;
+      } else {
+        store.deleteSelection();
+        store.end();
       }
+      root.current?.focus({ preventScroll: true });
+      return;
     }
     store.set({ editing: undefined });
     root.current?.focus({ preventScroll: true });
     // 글을 그린 뒤 넘치는 만큼 카드를 늘립니다. 같은 실행 취소 단계에 넣으려고 그다음에 닫습니다.
-    const id = editing.kind === 'node' ? editing.id : undefined;
     requestAnimationFrame(() => {
-      const node = store.node(id);
-      const body = id && node?.type === 'text' ? root.current?.querySelector<HTMLElement>(`.atlas-node[data-id="${CSS.escape(id)}"] > .atlas-body`) : null;
-      const over = body ? body.scrollHeight - body.clientHeight : 0;
-      if (node && over > 1) store.updateNodes((n) => ({ ...n, height: Math.ceil(n.height + over) }), new Set([node.id]));
-      store.end();
+      if (n) grow([n.id]);
+      if (!store.state.editing) store.end();
     });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [store]);
+
+  /** 글이 넘치는 카드를 늘리고, 바로 쓴 글의 상자를 글에 맞춥니다. 실행 취소 단계를 새로 만들지 않습니다. */
+  function grow(ids: readonly string[]) {
+    const el = root.current;
+    if (!el) return;
+    const extra = new Map<string, CanvasNode>();
+    for (const id of ids) {
+      const node = store.node(id);
+      if (!node || node.type !== 'text' || node.ink) continue;
+      if (isPlain(node)) {
+        const next = refit(el, node);
+        if (next.width !== node.width || next.height !== node.height) extra.set(id, next);
+        continue;
+      }
+      const body = el.querySelector<HTMLElement>(`.atlas-node[data-id="${CSS.escape(id)}"] > .atlas-body`);
+      const over = body ? body.scrollHeight - body.clientHeight : 0;
+      if (over > 1) extra.set(id, { ...node, height: Math.ceil(node.height + over) });
+    }
+    if (extra.size) store.amend({ ...store.doc, nodes: store.doc.nodes.map((n) => extra.get(n.id) ?? n) });
+  }
 
   const startEditing = useCallback(
     (kind: 'node' | 'edge', id: string) => {
       const node = kind === 'node' ? store.node(id) : undefined;
-      if (node?.type === 'file') return;
+      if (node?.type === 'file' || (node && isInk(node))) return;
       store.set({ editing: { kind, id }, ...(kind === 'node' ? { selectedNodes: new Set([id]), selectedEdges: new Set<string>() } : { selectedEdges: new Set([id]), selectedNodes: new Set<string>() }) });
     },
     [store],
@@ -237,32 +310,70 @@ export function Editor(props: EditorProps) {
     if (s.editing) store.begin();
   }, [s.editing, store]);
 
-  const addCardAt = (at: Point, text = '') => {
-    const node = textNode(at, text);
-    store.addNode(node, { edit: !text });
-    return node;
+  const font = prefs.font === 'sans' ? undefined : prefs.font;
+  /** 카드 없이 그 자리에 바로 씁니다. */
+  const writeAt = (at: Point) => {
+    const base = styleNode({ id: newId(), type: 'text', text: '', x: at.x, y: at.y, width: 0, height: 0 }, { border: 'invisible', font });
+    const node = refit(root.current!, base);
+    store.addNode({ ...node, x: Math.round(at.x - 4), y: Math.round(at.y - fontSizeOf(node) * 0.7) }, { edit: true });
   };
-  const addCardCenter = () => {
-    const c = store.viewCenter();
+  const addShape = (shape: ShapeName, at: Point) => {
+    if (shape === 'text') return writeAt(at);
+    const node = textNode(at, '', SHAPE_SIZE[shape]);
+    store.addNode(shape === 'card' ? node : styleNode(node, { shape }), { edit: true });
+  };
+  const addShapeCenter = (shape: ShapeName) => {
+    let at = store.viewCenter();
     // 화면 가운데에 이미 카드가 있으면 조금 비껴 놓습니다.
-    let at = c;
-    for (let i = 0; i < 12 && store.doc.nodes.some((n) => n.type !== 'group' && pointIn(n, at, 10)); i++) at = { x: at.x + 40, y: at.y + 40 };
-    addCardAt(at);
+    for (let i = 0; i < 12 && store.visible.some((n) => n.type !== 'group' && pointIn(n, at, 10)); i++) at = { x: at.x + 40, y: at.y + 40 };
+    addShape(shape, at);
   };
-  const addChild = (from: CanvasNode, side: Side = 'right') => {
-    const spot = nextSpot(store.doc.nodes, from, side);
-    const node: CanvasNode = { id: newId(), type: 'text', text: '', ...spot, ...CARD };
+
+  /** 이어진 카드를 만들고 바로 쓰게 합니다. */
+  const addLinked = (from: CanvasNode, side: Side, at?: Point, beside?: CanvasNode) => {
+    // 가지 안에서는 같은 색과 모양을 이어 갑니다.
+    const inBranch = store.doc.edges.some((e) => e.toNode === from.id);
+    const model = beside ?? from;
+    const plain = isPlain(model);
+    const color = beside ? beside.color : inBranch || plain ? from.color : undefined;
+    let node: CanvasNode = { id: newId(), type: 'text', text: '', x: 0, y: 0, ...CARD, ...(color ? { color } : {}) };
+    if (plain) node = refit(root.current!, styleNode(node, { border: 'invisible', font: model.styleAttributes?.font, fontSize: beside?.styleAttributes?.fontSize }));
+    const spot = at
+      ? { x: at.x - (side === 'left' ? node.width : side === 'right' ? 0 : node.width / 2), y: at.y - (side === 'top' ? node.height : side === 'bottom' ? 0 : node.height / 2) }
+      : beside
+        ? nextSpot(store.visible, beside, side === 'left' || side === 'right' ? 'bottom' : 'right', node)
+        : nextSpot(store.visible, from, side, node);
+    if (beside && !at && (side === 'left' || side === 'right')) spot.y = beside.y + beside.height + 30;
+    node = { ...node, x: snapToGrid(spot.x), y: snapToGrid(spot.y) };
+    if (from.branchFolded) toggleFold([from.id]);
     store.begin();
-    store.addNode(node);
-    store.addEdge({ fromNode: from.id, fromSide: side, toNode: node.id, toSide: OPPOSITE[side] });
-    store.end();
-    store.set({ editing: { kind: 'node', id: node.id, fresh: true }, selectedNodes: new Set([node.id]) });
+    store.addNode(node, { edit: true });
+    store.addEdge({ fromNode: from.id, fromSide: side, toNode: node.id, toSide: OPPOSITE[side], ...(color ? { color } : {}) });
     const v = store.state.view;
-    const p = toScreen(store.state.cam, { x: node.x + node.width / 2, y: node.y + node.height / 2 });
-    if (p.x < 40 || p.y < 80 || p.x > v.width - 40 || p.y > v.height - 120) {
+    const p = toScreen(store.state.cam, center(node));
+    if (p.x < 60 || p.y < 100 || p.x > v.width - 60 || p.y > v.height - 140) {
       const k = store.state.cam.k;
-      animateTo({ k, x: v.width / 2 - (node.x + node.width / 2) * k, y: v.height / 2 - (node.y + node.height / 2) * k });
+      const c = center(node);
+      animateTo({ k, x: v.width / 2 - c.x * k, y: v.height / 2 - c.y * k });
     }
+  };
+  const addChild = (from: CanvasNode, side?: Side) => addLinked(from, side ?? sideFor(store.doc, from));
+  const addSibling = (node: CanvasNode) => {
+    const up = store.doc.edges.find((e) => e.toNode === node.id);
+    const parent = store.node(up?.fromNode);
+    if (!parent) return addChild(node);
+    addLinked(parent, up!.fromSide ?? sideFor(store.doc, node), undefined, node);
+  };
+  const childWhileEditing = () => {
+    const id = store.state.editing?.id;
+    finishEditing();
+    // 방금 쓴 글이 자리를 잡은 뒤에 옆 카드를 놓습니다.
+    requestAnimationFrame(() =>
+      requestAnimationFrame(() => {
+        const node = store.node(id);
+        if (node) addChild(node);
+      }),
+    );
   };
 
   async function addImage(file: File, at: Point) {
@@ -298,14 +409,14 @@ export function Editor(props: EditorProps) {
   // 포인터
 
   function hitNode(p: Point, exclude?: string) {
-    const nodes = store.doc.nodes;
+    const nodes = store.visible;
     for (let i = nodes.length - 1; i >= 0; i--) {
       const n = nodes[i];
-      if (n.id !== exclude && n.type !== 'group' && pointIn(n, p)) return n;
+      if (n.id !== exclude && n.type !== 'group' && !isInk(n) && pointIn(n, p)) return n;
     }
     for (let i = nodes.length - 1; i >= 0; i--) {
       const n = nodes[i];
-      if (n.id !== exclude && n.type === 'group' && pointIn(n, p) && !store.doc.nodes.find((o) => o.id === exclude && contains(n, o))) return n;
+      if (n.id !== exclude && n.type === 'group' && pointIn(n, p) && !nodes.find((o) => o.id === exclude && contains(n, o))) return n;
     }
   }
 
@@ -319,18 +430,23 @@ export function Editor(props: EditorProps) {
     const id = target.closest<HTMLElement>('[data-id]')?.dataset.id;
     const node = store.node(id);
     if (node) {
-      if (node.type === 'group' && !target.closest('.atlas-group-label')) return addCardAt(world);
+      if (node.type === 'group' && !target.closest('.atlas-group-label')) return writeAt(world);
       return startEditing('node', node.id);
     }
-    addCardAt(world);
+    writeAt(world);
   }
 
   function onPointerDown(e: React.PointerEvent) {
-    if (e.button === 2) return;
     lastPointer.current = e.pointerType;
+    if (e.button === 2) return;
     const t = e.target as HTMLElement;
     if (t.closest('[data-ui]') || t.closest('.atlas-editing')) return;
     if (store.state.editing) finishEditing();
+    if (present) {
+      goStep(present.i + 1);
+      return;
+    }
+    glide.stop();
     const p = local(e);
     const touch = e.pointerType === 'touch';
     root.current!.setPointerCapture(e.pointerId);
@@ -342,7 +458,7 @@ export function Editor(props: EditorProps) {
       if (g.kind === 'move' || g.kind === 'resize') store.end();
       if ('timer' in g) clearTimeout(g.timer);
       gesture.current = { kind: 'none' };
-      store.set({ guides: undefined, wire: undefined, marquee: undefined });
+      store.set({ guides: undefined, wire: undefined, marquee: undefined, stroke: undefined });
       return;
     }
     const world = toWorld(store.state.cam, p);
@@ -350,6 +466,22 @@ export function Editor(props: EditorProps) {
     if (e.button === 1 || tool === 'hand' || space) {
       gesture.current = { kind: 'pan', last: p, start: p, moved: true, touch };
       setPanning(true);
+      return;
+    }
+    if (tool === 'text') {
+      gesture.current = { kind: 'write', world, screen: p };
+      return;
+    }
+    if (tool === 'pen') {
+      gesture.current = { kind: 'draw' };
+      store.select();
+      store.set({ stroke: [world.x, world.y] });
+      return;
+    }
+    const end = t.closest<HTMLElement>('[data-end]');
+    if (end) {
+      const edge = store.doc.edges.find((x) => x.id === end.dataset.of);
+      if (edge) gesture.current = { kind: 'rewire', edge, end: end.dataset.end as 'from' | 'to', moved: false };
       return;
     }
     const handle = t.closest<HTMLElement>('[data-handle]');
@@ -383,13 +515,15 @@ export function Editor(props: EditorProps) {
       const sel = store.state.selectedNodes;
       if (t.closest('a') && sel.has(node.id)) return;
       let toggle: string | undefined;
+      let only: string | undefined;
       if (e.shiftKey || e.metaKey || e.ctrlKey) {
         if (sel.has(node.id)) toggle = node.id;
         else store.set({ selectedNodes: new Set([...sel, node.id]), selectedEdges: new Set() });
       } else if (!sel.has(node.id)) store.select([node.id]);
+      else if (sel.size > 1 && !touch) only = node.id;
       const picked = store.state.selectedNodes;
       const roots = store.doc.nodes.filter((n) => picked.has(n.id));
-      const g: Gesture = { kind: 'move', start: world, screen: p, ids: moveSet(store.doc.nodes, picked), box: boundsOf(roots) ?? node, doc: store.doc, moved: false, toggle, touch };
+      const g: Gesture = { kind: 'move', start: world, screen: p, ids: store.carry(picked), box: boundsOf(roots) ?? node, doc: store.doc, moved: false, toggle, only, touch };
       if (touch) {
         // 길게 누르면 여러 장 고르기에 넣거나 뺍니다.
         g.timer = window.setTimeout(() => {
@@ -455,12 +589,13 @@ export function Editor(props: EditorProps) {
         setPanning(true);
         setCam((c) => ({ ...c, x: c.x + p.x - g.last.x, y: c.y + p.y - g.last.y }));
         g.last = p;
+        speed.current.add(p);
         return;
       }
       case 'marquee': {
         const box = { x: Math.min(g.start.x, world.x), y: Math.min(g.start.y, world.y), width: Math.abs(world.x - g.start.x), height: Math.abs(world.y - g.start.y) };
         const ids = new Set(g.base);
-        for (const n of store.doc.nodes) if (n.type === 'group' ? contains(box, n) : overlaps(box, n)) ids.add(n.id);
+        for (const n of store.visible) if (n.type === 'group' ? contains(box, n) : overlaps(box, n)) ids.add(n.id);
         store.set({ marquee: box, selectedNodes: ids, selectedEdges: new Set() });
         return;
       }
@@ -473,17 +608,44 @@ export function Editor(props: EditorProps) {
           store.set({ hovered: undefined });
         }
         const raw = { x: world.x - g.start.x, y: world.y - g.start.y };
-        const { delta, guides } = snapMove(g.doc.nodes, g.box, g.ids, raw, cam.k, prefs.grid && !e.altKey);
+        const { delta, guides } = snapMove(store.folds.hidden.size ? g.doc.nodes.filter((n) => !store.folds.hidden.has(n.id)) : g.doc.nodes, g.box, g.ids, raw, cam.k, prefs.grid && !e.altKey);
         const nodes = g.doc.nodes.map((n) => (g.ids.has(n.id) ? { ...n, x: n.x + delta.x, y: n.y + delta.y } : n));
         store.preview({ ...g.doc, nodes }, { guides });
         return;
       }
       case 'resize': {
         const raw = { x: world.x - g.start.x, y: world.y - g.start.y };
-        const media = (g.node.type === 'file' && isImagePath(g.node.file)) || (g.node.type === 'link' && isImagePath(g.node.url));
-        const { box, guides } = snapResize(g.doc.nodes, g.node, g.handle, raw, cam.k, prefs.grid && !e.altKey, e.shiftKey !== media);
-        const nodes = g.doc.nodes.map((n) => (n.id === g.node.id ? { ...n, ...box } : n));
-        store.preview({ ...g.doc, nodes }, { guides });
+        const plain = isPlain(g.node);
+        const corner = g.handle.length === 2;
+        // 바로 쓴 글은 모서리를 끌면 글자가 커지고, 옆을 끌면 줄이 바뀌는 너비가 정해집니다.
+        const ratio = plain ? corner : e.shiftKey !== isMedia(g.node);
+        const { box, guides } = snapResize(store.visible, g.node, g.handle, raw, cam.k, prefs.grid && !e.altKey && !plain, ratio);
+        let next = { ...g.node, ...box } as CanvasNode;
+        if (plain && corner) next = refit(root.current!, styleNode(next, { fontSize: Math.max(6, Math.round(((fontSizeOf(g.node) * box.width) / g.node.width) * 10) / 10) }));
+        else if (plain) next = refit(root.current!, styleNode(next, { wrap: true }));
+        if (plain && corner && g.handle.includes('w')) next = { ...next, x: g.node.x + g.node.width - next.width };
+        if (plain && corner && g.handle.includes('n')) next = { ...next, y: g.node.y + g.node.height - next.height };
+        store.preview({ ...g.doc, nodes: g.doc.nodes.map((n) => (n.id === g.node.id ? next : n)) }, { guides: plain ? undefined : guides });
+        return;
+      }
+      case 'draw': {
+        const more = e.nativeEvent.getCoalescedEvents?.() ?? [];
+        const stroke = [...(store.state.stroke ?? [])];
+        for (const m of more.length ? more : [e]) {
+          const w = toWorld(cam, local(m));
+          const n = stroke.length;
+          if (Math.hypot(w.x - stroke[n - 2], w.y - stroke[n - 1]) * cam.k >= 1.5) stroke.push(Math.round(w.x * 10) / 10, Math.round(w.y * 10) / 10);
+        }
+        store.set({ stroke });
+        return;
+      }
+      case 'rewire': {
+        g.moved = true;
+        const keep = store.node(g.end === 'to' ? g.edge.fromNode : g.edge.toNode);
+        if (!keep) return;
+        const target = hitNode(world, keep.id);
+        const path = routeEdge(store.node(g.edge.fromNode)!, store.node(g.edge.toNode)!, g.edge, []);
+        store.set({ wire: { from: keep.id, side: g.end === 'to' ? path.fromSide : path.toSide, to: world, target: target?.id, targetSide: target ? nearestSide(target, world) : undefined, edge: g.edge.id } });
         return;
       }
       case 'wire': {
@@ -512,14 +674,37 @@ export function Editor(props: EditorProps) {
         if (!g.moved && g.touch) {
           const t = under(e);
           if (!t.closest('[data-edge],[data-edge-label]')) store.select();
+        } else if (g.moved) {
+          const v = speed.current.read();
+          glide.fling(v.x, v.y);
         }
         break;
+      case 'write': {
+        const id = under(e).closest<HTMLElement>('[data-id]')?.dataset.id;
+        const node = store.node(id);
+        store.set({ tool: 'select' });
+        if (node?.type === 'text' && !node.ink) startEditing('node', node.id);
+        else writeAt(g.world);
+        break;
+      }
+      case 'draw':
+        finishStroke();
+        break;
+      case 'rewire': {
+        const w = store.state.wire;
+        store.set({ wire: undefined });
+        if (!g.moved || !w?.target) break;
+        const to = g.end === 'to';
+        store.updateEdges((x) => (to ? { ...x, toNode: w.target!, toSide: w.targetSide } : { ...x, fromNode: w.target!, fromSide: w.targetSide }), new Set([g.edge.id]));
+        break;
+      }
       case 'marquee':
         store.set({ marquee: undefined });
         break;
       case 'move':
         if (g.moved) store.end();
         else if (g.toggle) store.toggleNode(g.toggle);
+        else if (g.only) store.select([g.only]);
         store.set({ guides: undefined });
         break;
       case 'resize':
@@ -535,17 +720,7 @@ export function Editor(props: EditorProps) {
           store.select([], [id]);
         } else {
           // 빈 곳에 놓으면 그 자리에 새 카드를 만들어 잇습니다.
-          const from = store.node(g.from)!;
-          const toSide = OPPOSITE[g.side];
-          const size = CARD;
-          const x = toSide === 'left' ? world.x : toSide === 'right' ? world.x - size.width : world.x - size.width / 2;
-          const y = toSide === 'top' ? world.y : toSide === 'bottom' ? world.y - size.height : world.y - size.height / 2;
-          const node: CanvasNode = { id: newId(), type: 'text', text: '', x: snapToGrid(x), y: snapToGrid(y), ...size };
-          store.begin();
-          store.addNode(node);
-          store.addEdge({ fromNode: from.id, fromSide: g.side, toNode: node.id, toSide });
-          store.end();
-          store.set({ editing: { kind: 'node', id: node.id, fresh: true }, selectedNodes: new Set([node.id]) });
+          addLinked(store.node(g.from)!, g.side, world);
         }
         break;
       }
@@ -561,14 +736,33 @@ export function Editor(props: EditorProps) {
     }
   }
 
+  function finishStroke() {
+    const pts = store.state.stroke ?? [];
+    store.set({ stroke: undefined });
+    if (pts.length < 2) return;
+    const { size, color } = prefs.pen;
+    const xs = pts.filter((_, i) => i % 2 === 0),
+      ys = pts.filter((_, i) => i % 2 === 1);
+    const pad = size;
+    const x = Math.floor(Math.min(...xs) - pad),
+      y = Math.floor(Math.min(...ys) - pad);
+    const w = Math.ceil(Math.max(...xs) + pad - x),
+      h = Math.ceil(Math.max(...ys) + pad - y);
+    const points = pts.map((v, i) => Math.round((v - (i % 2 ? y : x)) * 10) / 10);
+    store.addNode({ id: newId(), type: 'text', text: '', x, y, width: w, height: h, ...(color ? { color } : {}), ink: { points, w, h, size } }, { select: false });
+  }
+
   // 키보드
 
   const sel = s.selectedNodes;
-  const selectedList = useMemo(() => doc.nodes.filter((n) => sel.has(n.id)), [doc.nodes, sel]);
+  const visible = store.visible;
+  // 움직이는 동안에는 지금 자리로 그립니다.
+  const shown = useMemo(() => (s.motion ? visible.map((n) => (s.motion!.has(n.id) ? { ...n, ...s.motion!.get(n.id)! } : n)) : visible), [visible, s.motion]);
+  const folds = useMemo(() => foldSides(doc, store.folds.counts), [doc, store]);
+  const selectedList = useMemo(() => shown.filter((n) => sel.has(n.id)), [shown, sel]);
 
   const nudge = (dx: number, dy: number) => {
-    const ids = moveSet(store.doc.nodes, store.state.selectedNodes);
-    store.updateNodes((n) => ({ ...n, x: n.x + dx, y: n.y + dy }), ids);
+    store.updateNodes((n) => ({ ...n, x: n.x + dx, y: n.y + dy }), store.carry());
   };
   const setColor = (color?: string) => {
     const { selectedNodes, selectedEdges } = store.state;
@@ -588,52 +782,356 @@ export function Editor(props: EditorProps) {
     });
   };
   const duplicate = () => {
-    const nodes = store.selectedNodeList;
+    const picked = store.carry();
+    const nodes = store.doc.nodes.filter((n) => picked.has(n.id));
     if (!nodes.length) return;
     const box = boundsOf(nodes)!;
     const ids = new Set(nodes.map((n) => n.id));
     store.insert(nodes, store.doc.edges.filter((e) => ids.has(e.fromNode) && ids.has(e.toNode)), { x: box.x + 40, y: box.y + 40 });
   };
 
+  // 할 수 있는 일들. 메뉴, ⌘K, 단축키가 같은 것을 씁니다.
+
+  const nodeIds = () => [...store.state.selectedNodes];
+  const one = () => (store.state.selectedNodes.size === 1 ? store.node(nodeIds()[0]) : undefined);
+  function toggleFold(ids: string[]) {
+    const kids = new Set(store.doc.edges.map((e) => e.fromNode));
+    const set = new Set(ids.filter((id) => kids.has(id)));
+    if (!set.size) return;
+    store.updateNodes((n) => {
+      const { branchFolded, ...rest } = n;
+      return (branchFolded ? rest : { ...rest, branchFolded: true }) as CanvasNode;
+    }, set);
+  }
+  const unfold = useCallback(
+    (id: string) =>
+      store.updateNodes((n) => {
+        const { branchFolded: _b, ...rest } = n;
+        return rest as CanvasNode;
+      }, new Set([id])),
+    [store],
+  );
+  /** 가지를 정리합니다. 카드를 골랐으면 그 가지만, 아니면 지도 전체를 다시 놓습니다. */
+  function layout(mode: LayoutMode) {
+    const picked = nodeIds();
+    const ids = picked.length === 1 ? [picked[0], ...descendants(store.doc, picked[0])] : picked;
+    const some = ids.length > 1;
+    store.commit(layoutTree(store.doc, mode, some ? ids : undefined));
+    if (!some) fitTo(store.visible);
+  }
+  const paintBranches = () => store.commit(colorBranches(store.doc, one()?.id));
+  const applyLine = (e: CanvasEdge, p: LinePatch): CanvasEdge => {
+    const next = p.style ? styleEdge(e, p.style) : e;
+    return p.ends ? { ...next, fromEnd: p.ends[0], toEnd: p.ends[1] } : next;
+  };
+  const lookOf = (e: LineLook): LineLook => ({ ...(e.fromEnd ? { fromEnd: e.fromEnd } : {}), ...(e.toEnd ? { toEnd: e.toEnd } : {}), ...(e.styleAttributes ? { styleAttributes: e.styleAttributes } : {}) });
+  const wearLine = (e: CanvasEdge, look: LineLook): CanvasEdge => {
+    const { fromEnd: _f, toEnd: _t, styleAttributes: _s, ...rest } = e;
+    return { ...rest, ...lookOf(look) } as CanvasEdge;
+  };
+  const allLines = (look: LineLook) => store.commit({ ...store.doc, edges: store.doc.edges.map((e) => wearLine(e, look)) });
+
+  /** 카드와 글, 도형 사이를 오갑니다. */
+  function setShape(shape: ShapeName) {
+    store.updateNodes((n) => {
+      if (n.type !== 'text' || n.ink) return n;
+      if (shape === 'text') {
+        if (isPlain(n)) return n;
+        const text = n.text.replace(/^#{1,6}\s+/gm, '').replace(/\*\*(.+?)\*\*/g, '$1');
+        return refit(root.current!, styleNode({ ...n, text }, { border: 'invisible', shape: undefined, font: n.styleAttributes?.font ?? font }));
+      }
+      const next = styleNode(n, { border: undefined, shape: shape === 'card' ? undefined : shape, wrap: undefined, ...(isPlain(n) ? { fontSize: undefined } : {}) });
+      const size = sizeForNode(next);
+      const keep = !isPlain(n) && shape !== 'diamond' && shape !== 'circle';
+      const width = keep ? n.width : size.width,
+        height = keep ? Math.max(n.height, size.height) : size.height;
+      return { ...next, width, height, x: Math.round(n.x + (n.width - width) / 2), y: Math.round(n.y + (n.height - height) / 2) };
+    });
+    setTimeout(() => grow(nodeIds()), 420);
+  }
+  function setText(patch: Partial<NodeStyle>) {
+    if ('font' in patch && store.selectedNodeList.some(isPlain)) setPrefs({ font: patch.font ?? 'sans' });
+    store.updateNodes((n) => {
+      if (n.type !== 'text' || n.ink) return n;
+      const next = styleNode(n, patch);
+      return isPlain(next) ? refit(root.current!, next) : next;
+    });
+    requestAnimationFrame(() => grow(nodeIds()));
+  }
+  function reorder(front: boolean) {
+    const ids = store.carry();
+    const a = store.doc.nodes.filter((n) => ids.has(n.id)),
+      b = store.doc.nodes.filter((n) => !ids.has(n.id));
+    store.commit({ ...store.doc, nodes: front ? [...b, ...a] : [...a, ...b] });
+  }
+  function copyLook() {
+    const n = store.selectedNodeList[0];
+    const e = store.doc.edges.find((x) => store.state.selectedEdges.has(x.id));
+    if (n) copiedLook = { color: n.color, node: n.styleAttributes ?? {} };
+    else if (e) copiedLook = { color: e.color, edge: lookOf(e) };
+  }
+  function pasteLook() {
+    const look = copiedLook;
+    if (!look) return;
+    const { selectedNodes, selectedEdges, doc } = store.state;
+    const tint = <T extends { color?: string }>(x: T): T => {
+      const { color: _c, ...rest } = x;
+      return (look.color ? { ...rest, color: look.color } : rest) as T;
+    };
+    store.commit({
+      ...doc,
+      nodes: doc.nodes.map((n) => {
+        if (!selectedNodes.has(n.id)) return n;
+        if (!look.node || n.type !== 'text' || n.ink) return tint(n);
+        const { styleAttributes: _s, ...bare } = tint(n);
+        return refit(root.current!, styleNode(bare as CanvasNode, look.node));
+      }),
+      edges: doc.edges.map((e) => (selectedEdges.has(e.id) ? (look.edge ? wearLine(tint(e), look.edge) : tint(e)) : e)),
+    });
+    requestAnimationFrame(() => grow(nodeIds()));
+  }
+  function chain() {
+    const list = [...store.selectedNodeList].sort((a, b) => a.x - b.x || a.y - b.y);
+    store.begin();
+    for (let i = 1; i < list.length; i++) store.addEdge({ fromNode: list[i - 1].id, toNode: list[i].id });
+    store.end();
+  }
+  /** 목록을 지도로 바꿔 넣습니다. 바꿀 수 없는 글이면 false */
+  function insertOutline(text: string, at?: Point) {
+    const map = fromOutline(text);
+    if (!map) return false;
+    store.insert(map.nodes, map.edges, at ?? (store.doc.nodes.length ? { x: boundsOf(store.doc.nodes)!.x, y: boundsOf(store.doc.nodes)!.y + boundsOf(store.doc.nodes)!.height + 120 } : { x: 0, y: 0 }));
+    const added = nodeIds();
+    requestAnimationFrame(() => grow(added));
+    fitTo(store.selectedNodeList);
+    return true;
+  }
+  function explode() {
+    const n = one();
+    if (n?.type !== 'text') return;
+    const map = fromOutline(n.text, 'right');
+    if (!map) return;
+    store.begin();
+    store.deleteSelection();
+    store.insert(map.nodes, map.edges, { x: n.x, y: n.y });
+    store.end();
+    const added = nodeIds();
+    requestAnimationFrame(() => grow(added));
+  }
+  const copyText = (cut = false) => {
+    const text = toClipboard(store.doc, store.carry());
+    navigator.clipboard
+      ?.writeText(text)
+      .then(() => cut && store.deleteSelection())
+      .catch(() => {});
+  };
+  const pasteHere = (at: Point) => {
+    navigator.clipboard
+      ?.readText()
+      .then((t) => pasteText(t, at))
+      .catch(() => {});
+  };
+
+  // 발표
+
+  function startPresent() {
+    finishEditing();
+    const groups = store.visible.filter((n) => n.type === 'group').sort((a, b) => a.y - b.y || a.x - b.x);
+    const steps = groups.length > 1 ? groups.map((g) => g.id) : readingOrder({ ...store.doc, nodes: store.visible }).map((r) => r.node.id);
+    if (!steps.length) return;
+    store.select();
+    store.set({ hovered: undefined, tool: 'select' });
+    setPresent({ steps, i: 0, back: store.state.cam });
+    root.current?.requestFullscreen?.().catch(() => {});
+  }
+  function goStep(i: number) {
+    if (!present) return;
+    if (i >= present.steps.length) return endPresent();
+    if (i >= 0) setPresent({ ...present, i });
+  }
+  function endPresent() {
+    if (!present) return;
+    setPresent(undefined);
+    if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
+    animateTo(present.back);
+  }
+  const stepNode = present && store.node(present.steps[present.i]);
+  useEffect(() => {
+    if (!stepNode || !view.width) return;
+    glide.to(fitBox(stepNode, view, Math.min(view.width, view.height) * (stepNode.type === 'group' ? 0.06 : 0.22), stepNode.type === 'group' ? 2 : 1.5), 700);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [stepNode?.id, view.width, view.height]);
+
+  const lineCommands: Command[] = [
+    { id: 'lines-curve', name: '모든 선을 곡선으로', run: () => store.commit({ ...store.doc, edges: store.doc.edges.map((e) => styleEdge(e, { pathfindingMethod: undefined })) }) },
+    { id: 'lines-elbow', name: '모든 선을 직각으로', run: () => store.commit({ ...store.doc, edges: store.doc.edges.map((e) => styleEdge(e, { pathfindingMethod: 'square' })) }) },
+    { id: 'lines-straight', name: '모든 선을 직선으로', run: () => store.commit({ ...store.doc, edges: store.doc.edges.map((e) => styleEdge(e, { pathfindingMethod: 'direct' })) }) },
+  ];
+  const mapCommands = (): Command[] => [
+    { id: 'present', name: '발표하기', run: startPresent },
+    { id: 'layout-mindmap', name: '정리: 마인드맵', run: () => layout('mindmap') },
+    { id: 'layout-right', name: '정리: 오른쪽으로', run: () => layout('right') },
+    { id: 'layout-down', name: '정리: 아래로', run: () => layout('down') },
+    { id: 'layout-radial', name: '정리: 사방으로', run: () => layout('radial') },
+    { id: 'colors', name: '가지마다 색 입히기', run: paintBranches },
+    ...(doc.edges.length ? lineCommands : []),
+    { id: 'outline', name: '목록으로 지도 만들기', run: () => setOverlay('outline') },
+    { id: 'fit', name: '전체 보기', hint: '⇧1', run: () => fitTo(store.visible) },
+    { id: 'help', name: '단축키 보기', hint: '?', run: () => setOverlay('help') },
+  ];
+  const command = (id: string) => [...mapCommands(), ...(props.commands ?? [])].find((c) => c.id === id);
+
+  /** 오른쪽 버튼을 누른 자리에 맞는 메뉴 */
+  function menuFor(world: Point): MenuItem[] {
+    const nodes = store.selectedNodeList;
+    const edges = store.doc.edges.filter((e) => store.state.selectedEdges.has(e.id));
+    const del: MenuItem = { id: 'delete', name: '지우기', hint: 'Delete', danger: true, run: () => store.deleteSelection() };
+    const looks: MenuItem[] = [
+      { id: 'copy-look', name: '꾸밈 복사', hint: '⌥⌘C', run: copyLook },
+      ...(copiedLook ? [{ id: 'paste-look', name: '꾸밈 붙이기', hint: '⌥⌘V', run: pasteLook }] : []),
+    ];
+    if (nodes.length) {
+      const n = nodes.length === 1 ? nodes[0] : undefined;
+      const kids = n && store.doc.edges.some((e) => e.fromNode === n.id);
+      const card = n && n.type !== 'group' && !isInk(n);
+      return [
+        ...(n && n.type !== 'file' && !isInk(n) ? [{ id: 'edit', name: '고쳐 쓰기', hint: 'Enter', run: () => startEditing('node', n.id) }] : []),
+        ...(card
+          ? [
+              { id: 'child', name: '이어진 카드 만들기', hint: 'Tab', run: () => addChild(n) },
+              { id: 'sibling', name: '나란한 카드 만들기', hint: '⇧Enter', run: () => addSibling(n) },
+            ]
+          : []),
+        ...(kids ? [{ id: 'fold', name: n.branchFolded ? '가지 펼치기' : '가지 접기', hint: '⌘.', run: () => toggleFold([n.id]) }] : []),
+        ...(n?.type === 'text' && fromOutline(n.text) ? [{ id: 'explode', name: '목록을 가지로 펼치기', run: explode }] : []),
+        ...(kids || nodes.length > 1 ? [{ id: 'layout', name: '정리', row: <LayoutButtons onPick={layout} /> }] : []),
+        ...(kids ? [{ id: 'colors', name: '가지마다 색 입히기', run: paintBranches }] : []),
+        ...(nodes.length > 1
+          ? [
+              { id: 'chain', name: '왼쪽부터 차례로 잇기', run: chain },
+              { id: 'group', name: '그룹으로 묶기', hint: '⌘G', run: () => void store.groupSelection() },
+            ]
+          : []),
+        ...(nodes.some((x) => x.type === 'group') ? [{ id: 'ungroup', name: '그룹 풀기', hint: '⇧⌘G', run: () => store.ungroup() }] : []),
+        'line',
+        { id: 'copy', name: '복사', hint: '⌘C', run: () => copyText() },
+        { id: 'cut', name: '잘라내기', hint: '⌘X', run: () => copyText(true) },
+        { id: 'duplicate', name: '복제', hint: '⌘D', run: duplicate },
+        ...looks,
+        'line',
+        { id: 'front', name: '맨 앞으로', hint: '⌘]', run: () => reorder(true) },
+        { id: 'back', name: '맨 뒤로', hint: '⌘[', run: () => reorder(false) },
+        del,
+      ];
+    }
+    if (edges.length)
+      return [
+        ...(edges.length === 1 ? [{ id: 'label', name: '이름표 쓰기', hint: 'Enter', run: () => startEditing('edge', edges[0].id) }] : []),
+        { id: 'swap', name: '방향 바꾸기', run: swapEnds },
+        { id: 'everywhere', name: '이 모양을 모든 선에', run: () => allLines(edges[0]) },
+        ...looks,
+        'line',
+        del,
+      ];
+    return [
+      { id: 'write', name: '여기에 바로 쓰기', hint: 'T', run: () => writeAt(world) },
+      { id: 'card', name: '여기에 카드', hint: 'N', run: () => addShape('card', world) },
+      { id: 'paste', name: '여기에 붙여넣기', hint: '⌘V', run: () => pasteHere(world) },
+      { id: 'all', name: '모두 고르기', hint: '⌘A', run: () => store.select(store.visible.map((n) => n.id)) },
+      'line',
+      ...(doc.nodes.length > 1 ? [{ id: 'layout', name: '정리', row: <LayoutButtons onPick={layout} /> }] : []),
+      ...mapCommands().filter((c) => !c.id.startsWith('layout') && c.id !== 'help'),
+      ...(props.commands?.length ? (['line', ...props.commands] as MenuItem[]) : []),
+    ];
+  }
+  const swapEnds = () => store.updateEdges((ed) => ({ ...ed, fromNode: ed.toNode, toNode: ed.fromNode, fromSide: ed.toSide, toSide: ed.fromSide, fromEnd: ed.toEnd ?? 'arrow', toEnd: ed.fromEnd ?? 'none' }));
+
+  if (props.handleRef)
+    props.handleRef.current = {
+      store,
+      root: () => root.current,
+      finish: finishEditing,
+      run: (id) => command(id)?.run(),
+      reveal: (ids) => {
+        const list = ids ? store.visible.filter((n) => ids.includes(n.id)) : store.visible;
+        if (!list.length) return;
+        const box = boundsOf(list)!;
+        const v = store.state.view;
+        const a = toScreen(store.state.cam, box),
+          b = toScreen(store.state.cam, { x: box.x + box.width, y: box.y + box.height });
+        // 이미 잘 보이면 화면을 흔들지 않습니다.
+        if (ids && a.x > 20 && a.y > 70 && b.x < v.width - 20 && b.y < v.height - 80 && store.state.cam.k > 0.45) return;
+        glide.to(fitBox(box, v, Math.min(110, v.width / 8), 1), 650);
+      },
+      apply: async (change, fit) => {
+        if (store.state.editing) {
+          finishEditing();
+          await nextFrame();
+          await nextFrame();
+        }
+        store.commit(change(store.doc));
+        if (fit?.length) {
+          await nextFrame();
+          await nextFrame();
+          grow(fit);
+        }
+      },
+    };
+
   useEffect(() => {
     function onKey(e: KeyboardEvent) {
-      if (isTyping(e.target) || overlay || outside(e.target)) return;
+      if (isTyping(e.target) || overlay || menu || outside(e.target)) return;
       const st = store.state;
-      const one = st.selectedNodes.size === 1 ? store.node([...st.selectedNodes][0]) : undefined;
+      const only = one();
       const k = e.key;
+      if (present) {
+        if (k === 'Escape') endPresent();
+        else if (k === 'ArrowRight' || k === 'ArrowDown' || k === ' ' || k === 'Enter' || k === 'PageDown') goStep(present.i + 1);
+        else if (k === 'ArrowLeft' || k === 'ArrowUp' || k === 'PageUp' || k === 'Backspace') goStep(present.i - 1);
+        else return;
+        e.preventDefault();
+        return;
+      }
       if (mod(e) && k.toLowerCase() === 'z') store[e.shiftKey ? 'redo' : 'undo']();
       else if (mod(e) && k.toLowerCase() === 'y') store.redo();
-      else if (mod(e) && k.toLowerCase() === 'a') store.select(store.doc.nodes.map((n) => n.id));
+      else if (mod(e) && k.toLowerCase() === 'a') store.select(store.visible.map((n) => n.id));
+      else if (mod(e) && e.altKey && e.code === 'KeyC') copyLook();
+      else if (mod(e) && e.altKey && e.code === 'KeyV') pasteLook();
+      else if (mod(e) && k === '.') toggleFold(nodeIds());
+      else if (mod(e) && (k === ']' || k === '[')) reorder(k === ']');
       else if (mod(e) && k.toLowerCase() === 'd') duplicate();
       else if (mod(e) && k.toLowerCase() === 'g') {
         if (e.shiftKey) store.ungroup();
         else store.groupSelection();
-      } else if (mod(e) && (k === 'k' || k === 'f')) setOverlay('search');
-      else if (mod(e) && (k === '=' || k === '+')) setCam((c) => zoomAt(c, 1.25, { x: st.view.width / 2, y: st.view.height / 2 }));
-      else if (mod(e) && k === '-') setCam((c) => zoomAt(c, 0.8, { x: st.view.width / 2, y: st.view.height / 2 }));
+      } else if (mod(e) && (e.code === 'KeyK' || e.code === 'KeyF')) setOverlay('search');
+      else if (mod(e) && (k === '=' || k === '+')) glide.chase((c) => zoomAt(c, 1.25, { x: st.view.width / 2, y: st.view.height / 2 }));
+      else if (mod(e) && k === '-') glide.chase((c) => zoomAt(c, 0.8, { x: st.view.width / 2, y: st.view.height / 2 }));
       else if (mod(e) && k === '0') animateTo(zoomAt(st.cam, 1 / st.cam.k, { x: st.view.width / 2, y: st.view.height / 2 }));
       else if (mod(e)) return;
-      else if (e.shiftKey && (e.code === 'Digit1' || k === '!')) fitTo(store.doc.nodes);
-      else if (e.shiftKey && (e.code === 'Digit2' || k === '@')) fitTo(store.selectedNodeList.length ? store.selectedNodeList : store.doc.nodes);
+      else if (e.shiftKey && (e.code === 'Digit1' || k === '!')) fitTo(store.visible);
+      else if (e.shiftKey && (e.code === 'Digit2' || k === '@')) fitTo(store.selectedNodeList.length ? store.selectedNodeList : store.visible);
       else if (e.altKey && /^Digit[0-6]$/.test(e.code)) setColor(e.code === 'Digit0' ? undefined : e.code.slice(5));
       else if (k === 'Delete' || k === 'Backspace') store.deleteSelection();
       else if (k === 'Escape') {
         store.select();
         store.set({ tool: 'select' });
-      } else if (k === 'Enter' || k === 'F2') {
-        if (one) startEditing('node', one.id);
+      } else if (k === 'Enter' && e.shiftKey && only) addSibling(only);
+      else if (k === 'Enter' || k === 'F2') {
+        if (only) startEditing('node', only.id);
         else if (st.selectedEdges.size === 1) startEditing('edge', [...st.selectedEdges][0]);
         else return;
-      } else if (k === 'Tab' && one && one.type !== 'group') addChild(one, e.shiftKey ? 'bottom' : 'right');
+      } else if (k === 'Tab' && only && only.type !== 'group') addChild(only, e.shiftKey ? 'bottom' : undefined);
       else if (k.startsWith('Arrow') && st.selectedNodes.size) {
         const step = (prefs.grid ? 20 : 1) * (e.shiftKey ? 5 : 1);
         nudge(k === 'ArrowLeft' ? -step : k === 'ArrowRight' ? step : 0, k === 'ArrowUp' ? -step : k === 'ArrowDown' ? step : 0);
       } else if (k.startsWith('Arrow')) {
         const d = 80;
-        setCam((c) => ({ ...c, x: c.x + (k === 'ArrowLeft' ? d : k === 'ArrowRight' ? -d : 0), y: c.y + (k === 'ArrowUp' ? d : k === 'ArrowDown' ? -d : 0) }));
-      } else if (k === 'v' || k === 'V') store.set({ tool: 'select' });
-      else if (k === 'h' || k === 'H') store.set({ tool: 'hand' });
-      else if (k === 'n' || k === 'N') addCardCenter();
+        glide.chase((c) => ({ ...c, x: c.x + (k === 'ArrowLeft' ? d : k === 'ArrowRight' ? -d : 0), y: c.y + (k === 'ArrowUp' ? d : k === 'ArrowDown' ? -d : 0) }));
+      } else if (e.code === 'KeyV') store.set({ tool: 'select' });
+      else if (e.code === 'KeyH') store.set({ tool: 'hand' });
+      else if (e.code === 'KeyN') addShapeCenter('card');
+      else if (e.code === 'KeyT') store.set({ tool: 'text' });
+      else if (e.code === 'KeyP') store.set({ tool: 'pen' });
       else if (k === '?') setOverlay('help');
       else if (k === ' ') {
         if (!e.repeat) setSpace(true);
@@ -645,12 +1143,12 @@ export function Editor(props: EditorProps) {
     }
     function onCopy(e: ClipboardEvent) {
       if (isTyping(e.target) || outside(e.target) || !store.state.selectedNodes.size) return;
-      e.clipboardData?.setData('text/plain', toClipboard(store.doc, moveSet(store.doc.nodes, store.state.selectedNodes)));
+      e.clipboardData?.setData('text/plain', toClipboard(store.doc, store.carry()));
       e.preventDefault();
       if (e.type === 'cut') store.deleteSelection();
     }
     function onPaste(e: ClipboardEvent) {
-      if (isTyping(e.target) || overlay || outside(e.target)) return;
+      if (isTyping(e.target) || overlay || present || outside(e.target)) return;
       const data = e.clipboardData;
       if (!data) return;
       const at = pasteSpot();
@@ -676,13 +1174,20 @@ export function Editor(props: EditorProps) {
   // 화면 위에 그릴 것들
 
   const single = selectedList.length === 1 ? selectedList[0] : undefined;
-  const busy = gesture.current.kind === 'move' || gesture.current.kind === 'resize' || !!s.marquee || !!s.wire;
-  const portNode = !s.editing && s.tool === 'select' ? (s.wire ? store.node(s.wire.from) : (store.node(s.hovered) ?? (single && single.type !== 'group' ? single : undefined))) : undefined;
+  const busy = gesture.current.kind === 'rewire' || gesture.current.kind === 'move' || gesture.current.kind === 'resize' || !!s.marquee || !!s.wire;
+  const atShown = (id?: string) => (id ? shown.find((n) => n.id === id) : undefined);
+  const portNode = !s.editing && !present && s.tool === 'select' ? (s.wire ? undefined : (atShown(s.hovered) ?? (single && single.type !== 'group' ? single : undefined))) : undefined;
+  const wired = !busy && !s.editing && s.selectedEdges.size === 1 && !sel.size ? doc.edges.find((e) => s.selectedEdges.has(e.id)) : undefined;
+  const wiredPath = useMemo(() => {
+    const a = wired && shown.find((n) => n.id === wired.fromNode),
+      b = wired && shown.find((n) => n.id === wired.toNode);
+    return a && b ? routeEdge(a, b, wired, shown) : undefined;
+  }, [wired, shown]);
   const selBox = useMemo(() => boundsOf(selectedList), [selectedList]);
   const selEdges = useMemo(() => doc.edges.filter((e) => s.selectedEdges.has(e.id)), [doc.edges, s.selectedEdges]);
 
   let barAt: { at: Point; below: boolean } | undefined;
-  if (!busy && !s.editing && (selBox || selEdges.length)) {
+  if (!busy && !s.editing && !menu && !present && !s.motion && (selBox || selEdges.length)) {
     let top: number, bottom: number, mid: number, left: number, right: number;
     if (selBox) {
       const a = toScreen(cam, { x: selBox.x, y: selBox.y });
@@ -693,9 +1198,9 @@ export function Editor(props: EditorProps) {
       left = a.x;
       right = b.x;
     } else {
-      const ends = selEdges.flatMap((ed) => [store.node(ed.fromNode), store.node(ed.toNode)]).filter(Boolean) as CanvasNode[];
-      const box = boundsOf(ends)!;
-      const c = toScreen(cam, { x: box.x + box.width / 2, y: box.y + box.height / 2 });
+      const ends = selEdges.flatMap((ed) => [atShown(ed.fromNode), atShown(ed.toNode)]).filter(Boolean) as CanvasNode[];
+      const box = boundsOf(ends) ?? { x: 0, y: 0, width: 0, height: 0 };
+      const c = toScreen(cam, wiredPath?.mid ?? center(box));
       top = c.y - 30;
       bottom = c.y + 30;
       mid = c.x;
@@ -709,7 +1214,7 @@ export function Editor(props: EditorProps) {
     if (visible) barAt = { at: { x: Math.max(150, Math.min(view.width - 150, mid)), y: Math.max(70, y) }, below };
   }
 
-  const editor = (n: CanvasNode) => <NodeEditor key={n.id} node={n} store={store} onDone={finishEditing} />;
+  const editor = (n: CanvasNode) => <NodeEditor key={n.id} node={n} store={store} onDone={finishEditing} onChild={childWhileEditing} />;
   const edgeEditor = (ed: CanvasEdge) => <EdgeLabelEditor key={ed.id} edge={ed} store={store} onDone={finishEditing} />;
 
   const wirePath = s.wire
@@ -729,6 +1234,7 @@ export function Editor(props: EditorProps) {
         className={'atlas-root atlas-viewport atlas-editor' + (props.fitText ? ' atlas-fit' : '') + (props.className ? ' ' + props.className : '')}
         data-theme={props.theme}
         data-tool={space ? 'hand' : s.tool}
+        data-present={present ? '' : undefined}
         data-panning={panning || undefined}
         tabIndex={0}
         style={{ ...gridBackground(cam) }}
@@ -741,11 +1247,26 @@ export function Editor(props: EditorProps) {
           // 손가락은 따로 두 번 두드리기를 셉니다. 브라우저가 보내는 dblclick까지 받으면 카드가 두 장 생깁니다.
           if (lastPointer.current !== 'mouse') return;
           const target = under(e);
-          if (target.closest('[data-ui],.atlas-editing,[data-port],[data-handle]')) return;
+          if (present || store.state.tool === 'pen' || target.closest('[data-ui],.atlas-editing,[data-port],[data-handle],[data-end]')) return;
           onDouble(target, toWorld(store.state.cam, local(e)));
         }}
         onContextMenu={(e) => {
-          if (!(e.target as HTMLElement).closest('.atlas-editing')) e.preventDefault();
+          const t = e.target as HTMLElement;
+          if (t.closest('.atlas-editing')) return;
+          e.preventDefault();
+          // 손가락으로 길게 누르기는 여러 장 고르기에 씁니다.
+          if (present || t.closest('[data-ui]') || lastPointer.current === 'touch') return;
+          finishEditing();
+          const hit = under(e);
+          const edge = hit.closest<HTMLElement>('[data-edge],[data-edge-label]');
+          const id = hit.closest<HTMLElement>('[data-id]')?.dataset.id;
+          if (edge) {
+            const eid = edge.dataset.edge ?? edge.dataset.edgeLabel!;
+            if (!store.state.selectedEdges.has(eid)) store.select([], [eid]);
+          } else if (id) {
+            if (!store.state.selectedNodes.has(id)) store.select([id]);
+          } else store.select();
+          setMenu({ at: { x: e.clientX, y: e.clientY }, items: menuFor(toWorld(store.state.cam, local(e))) });
         }}
         onDragOver={(e) => e.preventDefault()}
         onDrop={(e) => {
@@ -758,8 +1279,13 @@ export function Editor(props: EditorProps) {
       >
         <div className="atlas-world" style={{ transform: `translate(${cam.x}px, ${cam.y}px) scale(${cam.k})`, '--atlas-k': cam.k } as CSSProperties}>
           <Scene
-            nodes={doc.nodes}
+            nodes={shown}
             edges={doc.edges}
+            folds={folds}
+            onUnfold={unfold}
+            entering={s.entering}
+            leaving={s.leaving}
+            spotlight={stepNode && stepNode.type !== 'group' ? stepNode.id : undefined}
             fitText={props.fitText}
             selectedNodes={s.selectedNodes}
             selectedEdges={s.selectedEdges}
@@ -769,14 +1295,19 @@ export function Editor(props: EditorProps) {
             renderEditor={editor}
             editingEdgeId={s.editing?.kind === 'edge' ? s.editing.id : undefined}
             renderEdgeEditor={edgeEditor}
-            svgOverlay={wirePath}
+            svgOverlay={
+              <>
+                {wirePath}
+                {s.stroke && <path className="atlas-stroke" d={inkPath(s.stroke)} strokeWidth={prefs.pen.size} style={prefs.pen.color ? { stroke: cssColor(prefs.pen.color) } : undefined} />}
+              </>
+            }
           >
             <div className="atlas-layer atlas-layer--overlay">
               {s.guides?.x && <div className="atlas-guide atlas-guide--v" style={{ left: s.guides.x.at, top: s.guides.x.from - 24, height: s.guides.x.to - s.guides.x.from + 48 }} />}
               {s.guides?.y && <div className="atlas-guide atlas-guide--h" style={{ top: s.guides.y.at, left: s.guides.y.from - 24, width: s.guides.y.to - s.guides.y.from + 48 }} />}
               {selBox && selectedList.length > 1 && <div className="atlas-selbox" style={{ left: selBox.x, top: selBox.y, width: selBox.width, height: selBox.height }} />}
               {single && !s.editing && !busy &&
-                HANDLES.map((h) => (
+                HANDLES.filter((h) => !isPlain(single) || h.length === 2 || h === 'e' || h === 'w').map((h) => (
                   <div
                     key={h}
                     className="atlas-handle"
@@ -788,6 +1319,17 @@ export function Editor(props: EditorProps) {
                     }}
                   />
                 ))}
+              {wired &&
+                wiredPath &&
+                (['from', 'to'] as const).map((end) => <div key={end} className="atlas-end" data-end={end} data-of={wired.id} style={{ left: wiredPath[end].x, top: wiredPath[end].y }} />)}
+              {s.agent && (
+                <div className="atlas-agent" style={{ left: s.agent.at.x, top: s.agent.at.y }}>
+                  <svg viewBox="0 0 24 24" aria-hidden="true">
+                    <path d="M4 3 20 10.5l-7 2-3 7z" />
+                  </svg>
+                  <span>{s.agent.label}</span>
+                </div>
+              )}
               {portNode &&
                 !busy &&
                 SIDES.map((side) => {
@@ -826,29 +1368,29 @@ export function Editor(props: EditorProps) {
             onColor={setColor}
             onDelete={() => store.deleteSelection()}
             onEdit={
-              single && single.type !== 'file'
+              single && single.type !== 'file' && !isInk(single)
                 ? () => startEditing('node', single.id)
                 : !selectedList.length && selEdges.length === 1
                   ? () => startEditing('edge', selEdges[0].id)
                   : undefined
             }
-            onGroup={selectedList.length > 1 ? () => store.groupSelection() : undefined}
-            onUngroup={selectedList.some((n) => n.type === 'group') ? () => store.ungroup() : undefined}
             onAlign={(m) => store.commit({ ...store.doc, nodes: align(store.doc.nodes, [...store.state.selectedNodes], m) })}
             onDistribute={(axis) => store.commit({ ...store.doc, nodes: distribute(store.doc.nodes, [...store.state.selectedNodes], axis) })}
             onArrange={(axis) => store.commit({ ...store.doc, nodes: arrange(store.doc.nodes, [...store.state.selectedNodes], axis) })}
-            onEnds={(fromEnd, toEnd) => store.updateEdges((ed) => ({ ...ed, fromEnd, toEnd }))}
-            onSwap={() =>
-              store.updateEdges((ed) => ({ ...ed, fromNode: ed.toNode, toNode: ed.fromNode, fromSide: ed.toSide, toSide: ed.fromSide, fromEnd: ed.toEnd, toEnd: ed.fromEnd }))
-            }
-            onDuplicate={duplicate}
+            onLine={(p) => store.updateEdges((ed) => applyLine(ed, p))}
+            onLineEverywhere={() => selEdges[0] && allLines(selEdges[0])}
+            onLineDefault={() => selEdges[0] && setPrefs({ line: lookOf(selEdges[0]) })}
+            onSwap={swapEnds}
+            onShape={setShape}
+            onText={setText}
+            onMore={(at) => setMenu({ at, items: menuFor(store.viewCenter()) })}
           />
         )}
 
         <Toolbar
           tool={s.tool}
           setTool={(tool: Tool) => store.set({ tool })}
-          onCard={addCardCenter}
+          onShape={addShapeCenter}
           onGroup={() => store.groupSelection()}
           onImage={() => fileInput.current?.click()}
           onLink={() => {
@@ -859,13 +1401,21 @@ export function Editor(props: EditorProps) {
           onRedo={() => store.redo()}
           canUndo={s.canUndo}
           canRedo={s.canRedo}
+          line={prefs.line}
+          onLine={(p) => setPrefs({ line: lookOf(applyLine(prefs.line as CanvasEdge, p)) })}
+          onLineEverywhere={() => allLines(prefs.line)}
+          onLayout={layout}
+          onColorBranches={paintBranches}
+          onOutline={() => setOverlay('outline')}
+          pen={prefs.pen}
+          setPen={(p) => setPrefs({ pen: { ...prefs.pen, ...p } })}
         />
         <div className="atlas-corner atlas-corner--bottom-right">
-          {prefs.minimap && doc.nodes.length > 0 && <Minimap nodes={doc.nodes} cam={cam} view={view} onJump={(p) => setCam((c) => ({ ...c, x: view.width / 2 - p.x * c.k, y: view.height / 2 - p.y * c.k }))} />}
+          {prefs.minimap && doc.nodes.length > 0 && <Minimap nodes={shown} cam={cam} view={view} onJump={(p) => setCam((c) => ({ ...c, x: view.width / 2 - p.x * c.k, y: view.height / 2 - p.y * c.k }))} />}
           <ZoomControls
             k={cam.k}
             onZoom={(f) => animateTo(zoomAt(cam, f, { x: view.width / 2, y: view.height / 2 }))}
-            onFit={() => fitTo(doc.nodes)}
+            onFit={() => fitTo(store.visible)}
             onReset={() => animateTo(zoomAt(cam, 1 / cam.k, { x: view.width / 2, y: view.height / 2 }))}
             minimap={prefs.minimap}
             onMinimap={() => setPrefs({ minimap: !prefs.minimap })}
@@ -874,7 +1424,7 @@ export function Editor(props: EditorProps) {
         {!doc.nodes.length && (
           <div className="atlas-empty">
             <strong>빈 캔버스</strong>
-            <span>빈 곳을 두 번 눌러 첫 카드를 만들어 보세요.</span>
+            <span>아무 데나 두 번 누르고 바로 써 보세요.</span>
           </div>
         )}
 
@@ -893,6 +1443,7 @@ export function Editor(props: EditorProps) {
         {overlay === 'search' && (
           <SearchPalette
             nodes={doc.nodes}
+            commands={[...(props.commands ?? []), ...mapCommands()]}
             onClose={() => setOverlay(undefined)}
             onPick={(n) => {
               setOverlay(undefined);
@@ -900,89 +1451,11 @@ export function Editor(props: EditorProps) {
             }}
           />
         )}
+        {overlay === 'outline' && <OutlineDialog onMake={(t) => insertOutline(t)} onClose={() => setOverlay(undefined)} />}
+        {menu && <ContextMenu at={menu.at} items={menu.items} onClose={closeMenu} />}
+        {present && <PresentBar i={present.i} total={present.steps.length} onGo={goStep} onEnd={endPresent} />}
         {overlay === 'help' && <HelpSheet onClose={() => setOverlay(undefined)} />}
       </div>
     </AssetsContext.Provider>
-  );
-}
-
-/** 카드 안에서 바로 고쳐 쓰는 칸 */
-function NodeEditor({ node, store, onDone }: { node: CanvasNode; store: EditorStore; onDone: () => void }) {
-  const ref = useRef<HTMLTextAreaElement & HTMLInputElement>(null);
-  useLayoutEffect(() => {
-    const el = ref.current;
-    if (!el) return;
-    el.focus({ preventScroll: true });
-    const end = el.value.length;
-    el.setSelectionRange(end, end);
-  }, []);
-  const ids = useMemo(() => new Set([node.id]), [node.id]);
-  const keys = (e: React.KeyboardEvent) => {
-    e.stopPropagation();
-    if (e.key === 'Escape' || (e.key === 'Enter' && (mod(e) || node.type !== 'text'))) {
-      e.preventDefault();
-      onDone();
-    }
-  };
-  const common = { className: 'atlas-editing', onBlur: onDone, onKeyDown: keys, onPointerDown: (e: React.PointerEvent) => e.stopPropagation(), spellCheck: false };
-  if (node.type === 'group')
-    return <input ref={ref} {...common} value={node.label ?? ''} placeholder="그룹 이름" onChange={(e) => store.updateNodes((n) => ({ ...n, label: e.target.value }), ids, false)} />;
-  if (node.type === 'link')
-    return (
-      <div className="atlas-link-edit">
-        <span>링크 주소</span>
-        <input ref={ref} {...common} type="url" value={node.url} placeholder="https://" onChange={(e) => store.updateNodes((n) => ({ ...n, url: e.target.value.trim() }), ids, false)} />
-      </div>
-    );
-  if (node.type !== 'text') return null;
-  return (
-    <textarea
-      ref={ref}
-      {...common}
-      value={node.text}
-      placeholder="마크다운으로 쓰세요"
-      onChange={(e) => {
-        const el = e.target;
-        const text = el.value;
-        // 글이 카드보다 길어지면 카드를 아래로 늘립니다.
-        const need = el.scrollHeight + 28;
-        store.updateNodes((n) => ({ ...n, text, height: need > n.height ? snapToGrid(need + 10) : n.height }), ids, false);
-      }}
-    />
-  );
-}
-
-function EdgeLabelEditor({ edge, store, onDone }: { edge: CanvasEdge; store: EditorStore; onDone: () => void }) {
-  const ref = useRef<HTMLInputElement>(null);
-  useLayoutEffect(() => ref.current?.focus({ preventScroll: true }), []);
-  return (
-    <input
-      ref={ref}
-      className="atlas-editing atlas-edge-input"
-      value={edge.label ?? ''}
-      placeholder="이름표"
-      size={Math.max(4, (edge.label ?? '').length + 1)}
-      onPointerDown={(e) => e.stopPropagation()}
-      onBlur={onDone}
-      onKeyDown={(e) => {
-        e.stopPropagation();
-        if (e.key === 'Enter' || e.key === 'Escape') {
-          e.preventDefault();
-          onDone();
-        }
-      }}
-      onChange={(e) => {
-        const label = e.target.value;
-        const doc = store.doc;
-        store.preview({
-          ...doc,
-          edges: doc.edges.map((x) => {
-            if (x.id !== edge.id) return x;
-            const { label: _l, ...rest } = x;
-            return label ? { ...rest, label } : rest;
-          }),
-        });
-      }}
-    />
   );
 }

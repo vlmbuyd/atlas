@@ -21,6 +21,9 @@ const isRecord = (v: unknown): v is Record<string, unknown> => typeof v === 'obj
 const num = (v: unknown, fallback: number) => (typeof v === 'number' && Number.isFinite(v) ? v : fallback);
 const color = (v: unknown) => (typeof v === 'string' && /^(?:[1-6]|#[0-9a-f]{6}|#[0-9a-f]{3})$/i.test(v) ? v : undefined);
 
+const validInk = (v: unknown) =>
+  isRecord(v) && Array.isArray(v.points) && v.points.every((n) => Number.isFinite(n)) && num(v.w, 0) > 0 && num(v.h, 0) > 0 && num(v.size, 0) > 0;
+
 function readNode(raw: unknown, warnings: string[]): CanvasNode | undefined {
   if (!isRecord(raw) || typeof raw.id !== 'string' || !raw.id) {
     warnings.push('ID가 없는 카드를 건너뛰었어요.');
@@ -43,6 +46,8 @@ function readNode(raw: unknown, warnings: string[]): CanvasNode | undefined {
   if (c) node.color = c;
   else delete node.color;
   if (type === 'text' && typeof node.text !== 'string') (node as { text: string }).text = '';
+  if (node.styleAttributes !== undefined && !isRecord(node.styleAttributes)) delete node.styleAttributes;
+  if (node.type === 'text' && node.ink !== undefined && !validInk(node.ink)) delete node.ink;
   if (type === 'file' && typeof node.file !== 'string') (node as { file: string }).file = '';
   if (type === 'link' && typeof node.url !== 'string') (node as { url: string }).url = '';
   return node;
@@ -64,6 +69,7 @@ function readEdge(raw: unknown, ids: Set<string>, warnings: string[]): CanvasEdg
   if (c) edge.color = c;
   else delete edge.color;
   if (typeof edge.label !== 'string' || !edge.label) delete edge.label;
+  if (edge.styleAttributes !== undefined && !isRecord(edge.styleAttributes)) delete edge.styleAttributes;
   return edge;
 }
 
@@ -125,6 +131,7 @@ export function serializeCanvas(canvas: CanvasData) {
 export function nodeTitle(node: CanvasNode) {
   switch (node.type) {
     case 'text':
+      if (node.ink) return '펜 그림';
       return (
         node.text
           .split('\n')

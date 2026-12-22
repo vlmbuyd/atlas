@@ -1,5 +1,5 @@
 import { createContext, memo, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react';
-import { contains, cssColor, diagramInsets, renderMarkdown, routeEdge, stackNodes, type CanvasEdge, type CanvasNode, type EdgePath, type FileNode, type LinkNode, type Point, type Side } from '@atlas/core';
+import { bestSides, contains, cssColor, diagramInsets, fontSizeOf, isPlain, renderMarkdown, routeEdge, stackNodes, type CanvasEdge, type CanvasNode, type EdgePath, type FileNode, type Ink, type LinkNode, type Point, type Side } from '@atlas/core';
 
 /** 파일 카드가 가리키는 그림이나 노트를 찾아 주는 곳. 앱마다 저장소가 달라서 밖에서 넣어 줍니다. */
 export type Assets = {
@@ -32,14 +32,38 @@ function useAsset(kind: 'url' | 'text', path: string) {
   return value.path === path ? value : { path, done: false };
 }
 
-const style = (n: CanvasNode): CSSProperties =>
-  ({
+const FONT_VAR: Record<string, string> = { hand: 'var(--atlas-hand)', sign: 'var(--atlas-sign)', serif: 'var(--atlas-serif)', mono: 'var(--atlas-mono)' };
+
+const style = (n: CanvasNode): CSSProperties => {
+  const s = n.styleAttributes;
+  return {
     left: n.x,
     top: n.y,
     width: n.width,
     height: n.height,
     '--atlas-card': cssColor(n.color),
-  }) as CSSProperties;
+    ...(n.type === 'text' && s && (s.font || s.fontSize || s.border === 'invisible') ? { '--atlas-size': `${fontSizeOf(n)}px` } : {}),
+    ...(s?.font && FONT_VAR[s.font] ? { '--atlas-face': FONT_VAR[s.font] } : {}),
+  } as CSSProperties;
+};
+
+/** 펜으로 그린 점들을 부드럽게 잇습니다. */
+export function inkPath(points: readonly number[]) {
+  if (points.length < 4) return points.length ? `M${points[0]},${points[1]} l0.1,0` : '';
+  let d = `M${points[0]},${points[1]}`;
+  for (let i = 2; i + 3 < points.length; i += 2) d += ` Q${points[i]},${points[i + 1]} ${(points[i] + points[i + 2]) / 2},${(points[i + 1] + points[i + 3]) / 2}`;
+  return d + ` L${points[points.length - 2]},${points[points.length - 1]}`;
+}
+
+function InkBody({ ink }: { ink: Ink }) {
+  const d = useMemo(() => inkPath(ink.points), [ink.points]);
+  return (
+    <svg className="atlas-ink" viewBox={`0 0 ${ink.w} ${ink.h}`} preserveAspectRatio="none" aria-hidden="true">
+      <path className="atlas-ink-hit" d={d} />
+      <path className="atlas-ink-line" d={d} strokeWidth={ink.size} />
+    </svg>
+  );
+}
 
 function Markdown({ text }: { text: string }) {
   const html = useMemo(() => renderMarkdown(text), [text]);
@@ -104,13 +128,44 @@ function FileBody({ node }: { node: FileNode }) {
   return <Missing node={node} />;
 }
 
-export type NodeState = { selected?: boolean; hovered?: boolean; target?: boolean; dim?: boolean };
+export type NodeState = { selected?: boolean; hovered?: boolean; target?: boolean; dim?: boolean; entering?: boolean; leaving?: boolean };
 
-export const NodeCard = memo(function NodeCard({ node, state, editor, inset }: { node: CanvasNode; state?: NodeState; editor?: ReactNode; inset?: number }) {
+export type Fold = { count: number; side: Side };
+/** 접은 표시를 가지가 뻗던 쪽에 붙입니다. */
+export function foldSides(doc: { nodes: readonly CanvasNode[]; edges: readonly CanvasEdge[] }, counts: ReadonlyMap<string, number>) {
+  const out = new Map<string, Fold>();
+  for (const [id, count] of counts) {
+    const e = doc.edges.find((x) => x.fromNode === id);
+    if (!count || !e) continue;
+    const a = doc.nodes.find((n) => n.id === id),
+      b = doc.nodes.find((n) => n.id === e.toNode);
+    out.set(id, { count, side: e.fromSide ?? (a && b ? bestSides(a, b)[0] : 'right') });
+  }
+  return out;
+}
+type CardProps = { node: CanvasNode; state?: NodeState; editor?: ReactNode; inset?: number; fold?: Fold; onUnfold?: (id: string) => void };
+
+const sameState = (a: NodeState = {}, b: NodeState = {}) => a.selected === b.selected && a.hovered === b.hovered && a.target === b.target && a.dim === b.dim && a.entering === b.entering && a.leaving === b.leaving;
+const sameCard = (a: CardProps, b: CardProps) =>
+  a.node === b.node && a.inset === b.inset && !a.editor && !b.editor && a.fold?.count === b.fold?.count && a.fold?.side === b.fold?.side && a.onUnfold === b.onUnfold && sameState(a.state, b.state);
+
+export const NodeCard = memo(function NodeCard({ node, state, editor, inset, fold, onUnfold }: CardProps) {
   const media = (node.type === 'link' && isImagePath(node.url)) || (node.type === 'file' && isImagePath(node.file));
+  const ink = node.type === 'text' ? node.ink : undefined;
+  const plain = isPlain(node);
+  const look = node.styleAttributes;
+  const shape = node.type === 'text' && !ink && !plain ? look?.shape : undefined;
   return (
     <div
       className={'atlas-node atlas-node--' + node.type}
+      data-plain={plain || undefined}
+      data-ink={ink ? '' : undefined}
+      data-shape={shape}
+      data-border={!plain && !ink ? look?.border : undefined}
+      data-align={look?.textAlign}
+      data-wrap={look?.wrap || undefined}
+      data-entering={state?.entering || undefined}
+      data-leaving={state?.leaving || undefined}
       data-id={node.id}
       data-color={node.color ? '' : undefined}
       data-media={media || undefined}
@@ -119,13 +174,21 @@ export const NodeCard = memo(function NodeCard({ node, state, editor, inset }: {
       data-target={state?.target || undefined}
       data-dim={state?.dim || undefined}
       data-editing={editor ? '' : undefined}
+      data-short={(node.type === 'text' && node.height <= 84) || undefined}
       data-tiny={node.height < 48 || node.width < 105 || undefined}
       style={style(node)}
     >
+      {shape === 'diamond' && (
+        <svg className="atlas-shape" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">
+          <path d="M50,0.5 L99.5,50 L50,99.5 L0.5,50 Z" />
+        </svg>
+      )}
       {node.type === 'group' ? (
-        <>
-          <div className="atlas-group-label">{editor ?? (node.label || '\u00a0')}</div>
-        </>
+        <div className="atlas-group-label">{editor ?? (node.label || '\u00a0')}</div>
+      ) : ink ? (
+        <InkBody ink={ink} />
+      ) : plain && node.type === 'text' ? (
+        <div className="atlas-plain">{editor ?? node.text}</div>
       ) : (
         <div className="atlas-body" data-scroll={state?.selected || undefined} style={inset ? { paddingBottom: inset } : undefined}>
           {editor ??
@@ -138,14 +201,17 @@ export const NodeCard = memo(function NodeCard({ node, state, editor, inset }: {
             ))}
         </div>
       )}
+      {fold && (
+        <button type="button" className="atlas-fold" data-side={fold.side} data-ui aria-label={`접힌 카드 ${fold.count}장 펼치기`} title="펼치기" onClick={() => onUnfold?.(node.id)}>
+          {fold.count}
+        </button>
+      )}
     </div>
   );
-});
+}, sameCard);
 
-const INWARD: Record<Side, Point> = { top: { x: 0, y: 1 }, bottom: { x: 0, y: -1 }, left: { x: 1, y: 0 }, right: { x: -1, y: 0 } };
-
-export function arrowHead(tip: Point, side: Side, size = 12) {
-  const d = INWARD[side];
+/** dir는 선이 카드로 들어가는 방향(길이 1) */
+export function arrowHead(tip: Point, d: Point, size = 12) {
   const bx = tip.x - d.x * size,
     by = tip.y - d.y * size;
   const px = -d.y * size * 0.5,
@@ -167,16 +233,25 @@ export function useRoutes(nodes: readonly CanvasNode[], edges: readonly CanvasEd
   }, [nodes, edges]);
 }
 
-const EdgeShape = memo(function EdgeShape({ edge, path, selected, dim }: { edge: CanvasEdge; path: EdgePath; selected?: boolean; dim?: boolean }) {
+const EdgeShape = memo(function EdgeShape({ edge, path, selected, dim, entering }: { edge: CanvasEdge; path: EdgePath; selected?: boolean; dim?: boolean; entering?: boolean }) {
   const color = cssColor(edge.color);
   const toArrow = (edge.toEnd ?? 'arrow') === 'arrow';
   const fromArrow = edge.fromEnd === 'arrow';
+  const look = edge.styleAttributes;
+  const size = look?.weight === 'bold' ? 16 : look?.weight === 'thin' ? 10 : 12;
   return (
-    <g className="atlas-edge" data-edge={edge.id} data-selected={selected || undefined} data-dim={dim || undefined} style={{ '--atlas-edge': color } as CSSProperties}>
+    <g
+      className="atlas-edge"
+      data-edge={edge.id}
+      data-path={look?.path}
+      data-weight={look?.weight}
+      data-flow={look?.flow || undefined}
+      data-entering={entering || undefined}
+      data-selected={selected || undefined} data-dim={dim || undefined} style={{ '--atlas-edge': color } as CSSProperties}>
       <path className="atlas-edge-hit" d={path.d} />
-      <path className="atlas-edge-line" d={path.d} />
-      {toArrow && <path className="atlas-edge-arrow" d={arrowHead(path.to, path.toSide)} />}
-      {fromArrow && <path className="atlas-edge-arrow" d={arrowHead(path.from, path.fromSide)} />}
+      <path className="atlas-edge-line" d={path.d} pathLength={entering && !look?.path && !look?.flow ? 1 : undefined} />
+      {toArrow && <path className="atlas-edge-arrow" d={arrowHead(path.to, path.toDir, size)} />}
+      {fromArrow && <path className="atlas-edge-arrow" d={arrowHead(path.from, path.fromDir, size)} />}
     </g>
   );
 });
@@ -233,6 +308,13 @@ export type SceneProps = {
   renderEdgeEditor?: (edge: CanvasEdge) => ReactNode;
   /** 카드 크기에 맞춰 글자 크기를 줄입니다. 도해를 품은 카드는 글을 도해 위에 둡니다. */
   fitText?: boolean;
+  /** 접어 둔 카드와 그 안에 숨은 수 */
+  folds?: ReadonlyMap<string, Fold>;
+  onUnfold?: (id: string) => void;
+  /** 방금 생긴 카드와 연결의 id. 나타나는 움직임을 줍니다. */
+  entering?: ReadonlySet<string>;
+  /** 방금 지운 카드. 잠깐 남아 사라지는 움직임을 보여 줍니다. */
+  leaving?: readonly CanvasNode[];
   /** 연결 레이어 위에 더 그릴 SVG (끌고 있는 연결 등) */
   svgOverlay?: ReactNode;
   children?: ReactNode;
@@ -266,11 +348,14 @@ export const Scene = memo(function Scene(props: SceneProps) {
         key={n.id}
         node={n}
         inset={insets?.get(n.id)}
+        fold={props.folds?.get(n.id)}
+        onUnfold={props.onUnfold}
         editor={editing ? renderEditor(n) : undefined}
         state={{
           selected: selectedNodes?.has(n.id) || spotlight === n.id,
           hovered: hovered === n.id,
           target: target === n.id,
+          entering: props.entering?.has(n.id),
           dim: near ? !near.has(n.id) && n.type !== 'group' : undefined,
         }}
       />
@@ -287,12 +372,13 @@ export const Scene = memo(function Scene(props: SceneProps) {
           if (!path) return null;
           const lit = !!spotlight && (e.fromNode === spotlight || e.toNode === spotlight);
           const dim = near ? !lit : undefined;
-          return <EdgeShape key={e.id} edge={e} path={path} selected={selectedEdges?.has(e.id) || lit} dim={dim} />;
+          return <EdgeShape key={e.id} edge={e} path={path} selected={selectedEdges?.has(e.id) || lit} dim={dim} entering={props.entering?.has(e.id)} />;
         })}
         {props.svgOverlay}
       </svg>
       <div ref={frontRef} className="atlas-layer atlas-layer--cards">
         {front.map(card)}
+        {props.leaving?.map((n) => <NodeCard key={'gone-' + n.id} node={n} state={{ leaving: true }} />)}
       </div>
       <div className="atlas-layer atlas-layer--labels">
         {edges.map((e) => {
@@ -306,6 +392,7 @@ export const Scene = memo(function Scene(props: SceneProps) {
               className="atlas-edge-label"
               data-edge-label={e.id}
               data-selected={selectedEdges?.has(e.id) || undefined}
+              data-entering={props.entering?.has(e.id) || undefined}
               style={{ left: path.mid.x, top: path.mid.y, '--atlas-edge': cssColor(e.color) } as CSSProperties}
             >
               {editing ? renderEdgeEditor(e) : e.label}

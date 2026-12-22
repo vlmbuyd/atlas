@@ -23,3 +23,17 @@ export function fitBox(box: Box, view: { width: number; height: number }, pad = 
 export function visibleBox(cam: Camera, view: { width: number; height: number }): Box {
   return { x: -cam.x / cam.k, y: -cam.y / cam.k, width: view.width / cam.k, height: view.height / cam.k };
 }
+
+/**
+ * 두 카메라 사이의 중간. 배율은 비율로 바꾸고, 확대할 때 움직이지 않는 점을 지켜서
+ * 화면이 옆으로 흘렀다 돌아오지 않게 합니다.
+ */
+export function mixCamera(a: Camera, b: Camera, t: number): Camera {
+  if (t <= 0) return a;
+  if (t >= 1) return b;
+  if (Math.abs(b.k / a.k - 1) < 0.002) return { x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t, k: a.k + (b.k - a.k) * t };
+  const k = a.k * Math.pow(b.k / a.k, t);
+  const fx = (b.x * a.k - a.x * b.k) / (a.k - b.k),
+    fy = (b.y * a.k - a.y * b.k) / (a.k - b.k);
+  return { k, x: fx - ((fx - a.x) * k) / a.k, y: fy - ((fy - a.y) * k) / a.k };
+}

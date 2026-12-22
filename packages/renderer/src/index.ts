@@ -1,3 +1,3 @@
 export { CanvasView, type CanvasViewProps, type CanvasViewHandle } from './CanvasView';
-export { Scene, NodeCard, AssetsContext, useRoutes, arrowHead, isImagePath, type Assets, type SceneProps, type NodeState } from './Scene';
-export { useWheel, useSize, Pinch, gridBackground, type WheelIntent } from './gestures';
+export { Scene, NodeCard, AssetsContext, foldSides, useRoutes, arrowHead, inkPath, isImagePath, type Assets, type Fold, type SceneProps, type NodeState } from './Scene';
+export { useWheel, useSize, Pinch, Glide, Speed, easeOut, reducedMotion, gridBackground, type WheelIntent } from './gestures';

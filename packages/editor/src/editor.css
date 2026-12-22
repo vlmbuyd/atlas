@@ -65,10 +65,23 @@ textarea.atlas-editing {
   width: 100%;
   height: 100%;
   resize: none;
-  font-size: 16px;
+  font-family: var(--atlas-face, inherit);
+  font-size: var(--atlas-size, 16px);
   line-height: 1.6;
   overflow: hidden;
   caret-color: var(--atlas-accent);
+}
+.atlas-plain > textarea.atlas-editing {
+  line-height: inherit;
+  white-space: inherit;
+  overflow-wrap: inherit;
+}
+.atlas-node[data-plain][data-editing] > .atlas-plain {
+  height: 100%;
+  box-sizing: border-box;
+}
+.atlas-node:is([data-shape='pill'], [data-shape='circle'], [data-shape='diamond'])[data-editing] > .atlas-body {
+  overflow: hidden;
 }
 .atlas-editing::placeholder {
   color: var(--atlas-text-3);
@@ -317,12 +330,18 @@ textarea.atlas-editing {
   flex: none;
 }
 
-.atlas-toolbar {
+.atlas-dock {
   position: absolute;
   z-index: 3;
   left: 50%;
   bottom: max(14px, env(safe-area-inset-bottom));
   transform: translateX(-50%);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+}
+.atlas-toolbar {
   display: flex;
   align-items: center;
   gap: 2px;
@@ -383,11 +402,21 @@ textarea.atlas-editing {
   flex-direction: column;
   align-items: center;
   gap: 6px;
-  animation: atlas-pop 0.14s ease-out;
+  animation: atlas-pop 0.22s var(--atlas-ease);
 }
 .atlas-selbar[data-below] {
   transform: translate(-50%, 0);
-  flex-direction: column-reverse;
+}
+.atlas-selbar > .atlas-popover {
+  position: absolute;
+  left: 50%;
+  translate: -50% 0;
+}
+.atlas-selbar > .atlas-popover[data-side='top'] {
+  bottom: calc(100% + 6px);
+}
+.atlas-selbar > .atlas-popover[data-side='bottom'] {
+  top: calc(100% + 6px);
 }
 @keyframes atlas-pop {
   from {
@@ -408,12 +437,94 @@ textarea.atlas-editing {
   white-space: nowrap;
 }
 .atlas-popover {
-  padding: 8px;
+  padding: 6px;
+  animation: atlas-pop 0.2s var(--atlas-ease);
 }
-.atlas-popover--grid {
+.atlas-popover-grid {
   display: grid;
   grid-template-columns: repeat(4, 36px);
-  padding: 4px;
+}
+.atlas-options {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.atlas-options-row {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+}
+.atlas-options-row > span:first-child {
+  min-width: 52px;
+  padding-left: 6px;
+  font-size: 13px;
+  color: var(--atlas-text-3);
+}
+.atlas-options-row output {
+  min-width: 30px;
+  text-align: center;
+  font-size: 14px;
+  font-variant-numeric: tabular-nums;
+}
+.atlas-options-foot {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  margin-top: 4px;
+  padding-top: 6px;
+  border-top: 1px solid var(--atlas-line);
+}
+.atlas-options-foot > span {
+  flex: 1;
+  padding: 0 6px;
+  font-size: 13px;
+  color: var(--atlas-text-3);
+}
+.atlas-options-foot .atlas-btn {
+  height: 32px;
+  font-size: 13px;
+}
+.atlas-fonts {
+  display: grid;
+  grid-template-columns: repeat(5, auto);
+  gap: 4px;
+  padding-bottom: 4px;
+}
+.atlas-fonts button {
+  height: 40px;
+  padding: 0 10px;
+  border: 0;
+  border-radius: 9px;
+  background: none;
+  color: var(--atlas-text);
+  font: 15px var(--atlas-font);
+  cursor: pointer;
+  transition: background 0.15s;
+}
+.atlas-fonts button:hover {
+  background: var(--atlas-surface-2);
+}
+.atlas-fonts button[data-active] {
+  background: var(--atlas-accent-soft);
+}
+.atlas-fonts button[data-font='hand'] {
+  font: 24px var(--atlas-hand);
+}
+.atlas-fonts button[data-font='sign'] {
+  font: 19px var(--atlas-sign);
+}
+.atlas-fonts button[data-font='serif'] {
+  font: 16px var(--atlas-serif);
+}
+.atlas-fonts button[data-font='mono'] {
+  font: 14px var(--atlas-mono);
+}
+.atlas-aa {
+  font: 25px/1 var(--atlas-hand);
+}
+.atlas-pen-dot {
+  border-radius: 50%;
+  background: currentColor;
 }
 .atlas-dot {
   width: 18px;
@@ -462,6 +573,204 @@ textarea.atlas-editing {
   cursor: pointer;
   width: 100%;
   height: 100%;
+}
+
+/* 오른쪽 버튼 메뉴 */
+.atlas-menu {
+  position: absolute;
+  z-index: 9;
+  min-width: 216px;
+  max-height: calc(100% - 16px);
+  overflow: auto;
+  padding: 5px;
+  border-radius: 13px;
+  background: var(--atlas-surface);
+  border: 1px solid var(--atlas-line);
+  box-shadow: var(--atlas-shadow-lift);
+  transform-origin: top left;
+  animation: atlas-pop 0.16s var(--atlas-ease);
+}
+.atlas-menu > button {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 24px;
+  width: 100%;
+  padding: 8px 10px;
+  border: 0;
+  border-radius: 8px;
+  background: none;
+  color: var(--atlas-text);
+  font: 14px var(--atlas-font);
+  text-align: left;
+  cursor: pointer;
+  outline: none;
+}
+.atlas-menu > button:is(:hover, :focus-visible) {
+  background: var(--atlas-accent-soft);
+}
+.atlas-menu > button[data-danger] {
+  color: var(--atlas-c1);
+}
+.atlas-menu kbd,
+.atlas-palette-title kbd {
+  font: 12.5px var(--atlas-font);
+  color: var(--atlas-text-3);
+}
+.atlas-palette-title kbd {
+  margin-left: 10px;
+}
+.atlas-menu hr {
+  height: 1px;
+  margin: 5px 8px;
+  border: 0;
+  background: var(--atlas-line);
+}
+.atlas-menu-row {
+  display: flex;
+  align-items: center;
+  padding-left: 10px;
+  font-size: 14px;
+}
+.atlas-menu-row > span {
+  flex: 1;
+}
+
+/* 선의 끝점, 펜, AI 손 */
+.atlas-end {
+  --s: calc(14px / var(--atlas-k, 1));
+  position: absolute;
+  width: var(--s);
+  height: var(--s);
+  margin: calc(var(--s) / -2) 0 0 calc(var(--s) / -2);
+  box-sizing: border-box;
+  border-radius: 50%;
+  background: var(--atlas-accent);
+  border: calc(2.5px / var(--atlas-k, 1)) solid var(--atlas-surface);
+  box-shadow: 0 0 0 calc(1px / var(--atlas-k, 1)) var(--atlas-accent);
+  pointer-events: auto;
+  cursor: grab;
+  touch-action: none;
+}
+.atlas-end::after {
+  content: '';
+  position: absolute;
+  inset: -80%;
+  border-radius: 50%;
+}
+.atlas-stroke {
+  fill: none;
+  stroke: var(--atlas-text);
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.atlas-editor[data-tool='text'],
+.atlas-editor[data-tool='text'] .atlas-node {
+  cursor: text;
+}
+.atlas-editor[data-tool='pen'],
+.atlas-editor[data-tool='pen'] .atlas-node {
+  cursor: crosshair;
+}
+.atlas-agent {
+  position: absolute;
+  z-index: 5;
+  transform: scale(calc(1 / var(--atlas-k, 1)));
+  transform-origin: 0 0;
+  transition:
+    left 0.55s var(--atlas-ease),
+    top 0.55s var(--atlas-ease);
+  animation: atlas-fade 0.3s;
+}
+.atlas-agent svg {
+  display: block;
+  width: 22px;
+  height: 22px;
+  fill: var(--atlas-c6);
+  stroke: var(--atlas-surface);
+  stroke-width: 1.5;
+  filter: drop-shadow(0 1px 2px #0004);
+}
+.atlas-agent span {
+  position: absolute;
+  left: 18px;
+  top: 18px;
+  padding: 3px 9px;
+  border-radius: 4px 11px 11px;
+  background: var(--atlas-c6);
+  color: #fff;
+  font: 600 13px var(--atlas-font);
+  white-space: nowrap;
+}
+
+/* 발표 */
+.atlas-editor[data-present] > :is(.atlas-corner, .atlas-dock, .atlas-selbar) {
+  display: none;
+}
+.atlas-editor[data-present] {
+  background-image: none !important;
+}
+.atlas-present {
+  position: absolute;
+  z-index: 6;
+  left: 50%;
+  bottom: 18px;
+  transform: translateX(-50%);
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  padding: 4px;
+  border-radius: 13px;
+  background: var(--atlas-surface);
+  border: 1px solid var(--atlas-line);
+  box-shadow: var(--atlas-shadow-lift);
+  opacity: 0.35;
+  transition: opacity 0.2s;
+}
+.atlas-present:is(:hover, :focus-within) {
+  opacity: 1;
+}
+.atlas-present output {
+  min-width: 56px;
+  text-align: center;
+  font-size: 14px;
+  font-variant-numeric: tabular-nums;
+}
+
+/* 목록으로 지도 만들기 */
+.atlas-outline {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.atlas-outline textarea {
+  padding: 12px 14px;
+  border: 1px solid var(--atlas-line-strong);
+  border-radius: 10px;
+  background: var(--atlas-bg);
+  color: var(--atlas-text);
+  font: 14px/1.6 var(--atlas-mono);
+  resize: vertical;
+  outline: none;
+}
+.atlas-outline textarea:focus {
+  border-color: var(--atlas-accent);
+}
+.atlas-outline p {
+  margin: 0;
+  font-size: 14px;
+  color: var(--atlas-c1);
+}
+.atlas-btn--main {
+  align-self: flex-end;
+  height: 40px;
+  padding: 0 16px;
+  background: var(--atlas-accent);
+  color: #fff;
+}
+.atlas-btn.atlas-btn--main:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--atlas-accent) 86%, #000);
+  color: #fff;
 }
 
 /* 찾기와 도움말 */
@@ -630,11 +939,13 @@ textarea.atlas-editing {
   .atlas-hide-narrow {
     display: none !important;
   }
-  .atlas-toolbar {
-    left: max(10px, env(safe-area-inset-left));
-    right: auto;
+  .atlas-dock {
+    left: 10px;
+    right: 10px;
     transform: none;
-    max-width: calc(100% - 20px);
+  }
+  .atlas-toolbar {
+    max-width: 100%;
     overflow-x: auto;
     scrollbar-width: none;
   }

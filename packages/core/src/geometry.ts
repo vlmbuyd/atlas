@@ -1,7 +1,9 @@
+import { isInk } from './style';
 import type { Box, CanvasEdge, CanvasNode, Point, Side } from './types';
 
 type Curve = [Point, Point, Point, Point];
-export type EdgePath = { d: string; mid: Point; from: Point; to: Point; fromSide: Side; toSide: Side };
+/** fromDir, toDir는 선이 카드로 들어가는 방향(길이 1). 화살촉을 이 방향으로 돌립니다. */
+export type EdgePath = { d: string; mid: Point; from: Point; to: Point; fromSide: Side; toSide: Side; fromDir: Point; toDir: Point };
 
 const DIRECTIONS: Record<Side, readonly [number, number]> = { top: [0, -1], bottom: [0, 1], left: [-1, 0], right: [1, 0] };
 export const SIDES = Object.keys(DIRECTIONS) as Side[];
@@ -100,7 +102,121 @@ function toPath([a, p, q, b]: Curve, fromSide: Side, toSide: Side): EdgePath {
     to: b,
     fromSide,
     toSide,
+    fromDir: inward(fromSide),
+    toDir: inward(toSide),
   };
+}
+
+const inward = (side: Side): Point => ({ x: -DIRECTIONS[side][0], y: -DIRECTIONS[side][1] });
+
+/** 두 면을 곧게 잇는 선 */
+function straight(a: Box, b: Box, fromSide: Side, toSide: Side): EdgePath {
+  const s = anchor(a, fromSide),
+    e = anchor(b, toSide);
+  const len = Math.hypot(e.x - s.x, e.y - s.y) || 1;
+  const dir = { x: (e.x - s.x) / len, y: (e.y - s.y) / len };
+  return { d: `M${s.x},${s.y} L${e.x},${e.y}`, mid: half(s, e), from: { x: s.x, y: s.y }, to: { x: e.x, y: e.y }, fromSide, toSide, fromDir: { x: -dir.x, y: -dir.y }, toDir: dir };
+}
+
+const STUB = 28;
+const CORNER = 14;
+
+/** 겹치거나 한 줄로 이어지는 점을 덜어 냅니다. */
+function tidy(points: Point[]) {
+  const out: Point[] = [];
+  for (const p of points) {
+    const last = out[out.length - 1];
+    if (last && Math.abs(last.x - p.x) < 0.5 && Math.abs(last.y - p.y) < 0.5) continue;
+    const prev = out[out.length - 2];
+    if (prev && last && ((Math.abs(prev.x - last.x) < 0.5 && Math.abs(last.x - p.x) < 0.5) || (Math.abs(prev.y - last.y) < 0.5 && Math.abs(last.y - p.y) < 0.5))) out.pop();
+    out.push(p);
+  }
+  return out;
+}
+
+/** 꺾이는 곳을 둥글린 직각 선의 경로 */
+export function roundedPath(points: readonly Point[], radius = CORNER) {
+  let d = `M${points[0].x},${points[0].y}`;
+  for (let i = 1; i < points.length - 1; i++) {
+    const a = points[i - 1],
+      p = points[i],
+      b = points[i + 1];
+    const la = Math.hypot(p.x - a.x, p.y - a.y),
+      lb = Math.hypot(b.x - p.x, b.y - p.y);
+    const r = Math.min(radius, la / 2, lb / 2);
+    if (r < 0.5) {
+      d += ` L${p.x},${p.y}`;
+      continue;
+    }
+    d += ` L${p.x + ((a.x - p.x) / la) * r},${p.y + ((a.y - p.y) / la) * r} Q${p.x},${p.y} ${p.x + ((b.x - p.x) / lb) * r},${p.y + ((b.y - p.y) / lb) * r}`;
+  }
+  const end = points[points.length - 1];
+  return d + ` L${end.x},${end.y}`;
+}
+
+function halfway(points: readonly Point[]): Point {
+  const lens = points.slice(1).map((p, i) => Math.hypot(p.x - points[i].x, p.y - points[i].y));
+  let left = lens.reduce((s, l) => s + l, 0) / 2;
+  for (let i = 0; i < lens.length; i++) {
+    if (left <= lens[i]) {
+      const t = lens[i] ? left / lens[i] : 0;
+      return { x: points[i].x + (points[i + 1].x - points[i].x) * t, y: points[i].y + (points[i + 1].y - points[i].y) * t };
+    }
+    left -= lens[i];
+  }
+  return points[0];
+}
+
+/**
+ * 직각으로 꺾이는 선. 꺾는 자리를 바꾼 후보를 몇 개 만들고,
+ * 카드를 덜 지나가고 덜 꺾이고 짧은 것을 고릅니다.
+ */
+function elbow(a: Box, b: Box, fromSide: Side, toSide: Side, obstacles: readonly Box[]): EdgePath & { cost: number } {
+  const s = anchor(a, fromSide),
+    e = anchor(b, toSide);
+  // 두 카드가 가까우면 뻗는 길이도 줄여서 선이 되돌아가지 않게 합니다.
+  const facing = OPPOSITE[fromSide] === toSide;
+  const room = facing ? (e.x - s.x) * s.dx + (e.y - s.y) * s.dy : Infinity;
+  const stub = room > 0 ? Math.min(STUB, room / 2) : STUB;
+  const p = { x: s.x + s.dx * stub, y: s.y + s.dy * stub },
+    q = { x: e.x + e.dx * stub, y: e.y + e.dy * stub };
+  const xs = [(p.x + q.x) / 2, Math.min(a.x, b.x) - STUB, Math.max(a.x + a.width, b.x + b.width) + STUB];
+  const ys = [(p.y + q.y) / 2, Math.min(a.y, b.y) - STUB, Math.max(a.y + a.height, b.y + b.height) + STUB];
+  // 길이가 같으면 앞의 것을 고르므로, 두 카드의 가운데에서 꺾는 길을 먼저 둡니다.
+  const routes: Point[][] = [
+    ...xs.map((x) => [
+      { x, y: p.y },
+      { x, y: q.y },
+    ]),
+    ...ys.map((y) => [
+      { x: p.x, y },
+      { x: q.x, y },
+    ]),
+    [{ x: p.x, y: q.y }],
+    [{ x: q.x, y: p.y }],
+  ];
+  let best: Point[] = [];
+  let low = Infinity;
+  for (const middle of routes) {
+    const points = tidy([{ x: s.x, y: s.y }, p, ...middle, q, { x: e.x, y: e.y }]);
+    let cost = points.length * 30;
+    for (let i = 1; i < points.length; i++) {
+      const u = points[i - 1],
+        v = points[i];
+      cost += Math.abs(u.x - v.x) + Math.abs(u.y - v.y);
+      const seg = { x: Math.min(u.x, v.x), y: Math.min(u.y, v.y), width: Math.abs(u.x - v.x) || 0.1, height: Math.abs(u.y - v.y) || 0.1 };
+      for (const box of obstacles) if (overlaps(seg, box)) cost += 2000;
+      // 양 끝 카드의 안쪽을 지나거나 왔던 길을 되돌아가는 선은 피합니다.
+      for (const box of [a, b]) if (overlaps(seg, { x: box.x + 1, y: box.y + 1, width: box.width - 2, height: box.height - 2 })) cost += 4000;
+      const w = points[i + 1];
+      if (w && (v.x - u.x) * (w.x - v.x) + (v.y - u.y) * (w.y - v.y) < 0) cost += 3000;
+    }
+    if (cost < low) {
+      low = cost;
+      best = points;
+    }
+  }
+  return { d: roundedPath(best), mid: halfway(best), from: best[0], to: best[best.length - 1], fromSide, toSide, fromDir: inward(fromSide), toDir: inward(toSide), cost: low };
 }
 
 /** 한 점에서 상자 한 면으로 가는 곡선. 연결을 끌어 오는 동안 씁니다. */
@@ -113,14 +229,22 @@ export function looseCurve(from: Box, fromSide: Side, to: Point, toSide?: Side):
 }
 
 /**
- * 두 카드를 잇는 곡선을 고릅니다. 저장된 면에서 휘는 정도를 먼저 바꿔 보고,
+ * 두 카드를 잇는 선을 고릅니다. 기본은 곡선이고, 연결의 pathfindingMethod에 따라 직각이나 직선으로 그립니다.
+ * 곡선은 저장된 면에서 휘는 정도를 먼저 바꿔 보고,
  * 그래도 다른 카드를 가로지르면 한쪽씩 다른 면을 시도합니다. 그룹은 가려도 괜찮습니다.
  */
-export function routeEdge(a: CanvasNode, b: CanvasNode, edge: Pick<CanvasEdge, 'fromSide' | 'toSide'>, nodes: readonly CanvasNode[]): EdgePath {
+export function routeEdge(a: CanvasNode, b: CanvasNode, edge: Pick<CanvasEdge, 'fromSide' | 'toSide' | 'styleAttributes'>, nodes: readonly CanvasNode[]): EdgePath {
   const [autoFrom, autoTo] = bestSides(a, b);
   const fromSide = edge.fromSide ?? autoFrom;
   const toSide = edge.toSide ?? autoTo;
-  const obstacles = nodes.filter((n) => n.type !== 'group' && n.id !== a.id && n.id !== b.id && !contains(n, a) && !contains(n, b));
+  const method = edge.styleAttributes?.pathfindingMethod;
+  if (method === 'direct') return straight(a, b, fromSide, toSide);
+  const obstacles = nodes.filter((n) => n.type !== 'group' && !isInk(n) && n.id !== a.id && n.id !== b.id && !contains(n, a) && !contains(n, b));
+  if (method === 'square') {
+    if (edge.fromSide && edge.toSide) return elbow(a, b, fromSide, toSide, obstacles);
+    const options = SIDES.flatMap((f) => SIDES.map((t) => [f, t] as const)).filter(([f, t]) => (!edge.fromSide || f === edge.fromSide) && (!edge.toSide || t === edge.toSide));
+    return options.map(([f, t]) => elbow(a, b, f, t, obstacles)).reduce((x, y) => (y.cost < x.cost ? y : x));
+  }
   let best: { curve: Curve; from: Side; to: Side } | undefined;
   let fewest = Infinity;
 
@@ -186,18 +310,6 @@ export function routeEdge(a: CanvasNode, b: CanvasNode, edge: Pick<CanvasEdge, '
   const s = anchor(a, fromSide),
     e = anchor(b, toSide);
   return toPath([s, s, e, e], fromSide, toSide);
-}
-
-/** 곡선 위의 한 점(0~1) */
-export function pointOnPath(d: string, t: number): Point {
-  const nums = d.match(/-?\d+(?:\.\d+)?(?:e-?\d+)?/gi)?.map(Number) ?? [];
-  if (nums.length < 8) return { x: nums[0] ?? 0, y: nums[1] ?? 0 };
-  const [ax, ay, px, py, qx, qy, bx, by] = nums;
-  const u = 1 - t;
-  return {
-    x: u * u * u * ax + 3 * u * u * t * px + 3 * u * t * t * qx + t * t * t * bx,
-    y: u * u * u * ay + 3 * u * u * t * py + 3 * u * t * t * qy + t * t * t * by,
-  };
 }
 
 const inside = (a: Box, b: Box) => a !== b && b.x >= a.x && b.y >= a.y && b.x + b.width <= a.x + a.width && b.y + b.height <= a.y + a.height;

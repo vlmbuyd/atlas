@@ -2,7 +2,10 @@ import { useSyncExternalStore } from 'react';
 import {
   boundsOf,
   childrenOf,
+  descendants,
+  foldedNodes,
   groupBox,
+  moveSet,
   newId,
   snapToGrid,
   type Box,
@@ -14,10 +17,11 @@ import {
   type Point,
   type Side,
 } from '@atlas/core';
+import { easeOut, reducedMotion } from '@atlas/renderer';
 
-export type Tool = 'select' | 'hand';
+export type Tool = 'select' | 'hand' | 'text' | 'pen';
 export type Editing = { kind: 'node' | 'edge'; id: string; fresh?: boolean };
-export type Wire = { from: string; side: Side; to: Point; target?: string; targetSide?: Side };
+export type Wire = { from: string; side: Side; to: Point; target?: string; targetSide?: Side; /** 이미 있는 선의 끝을 옮기는 중이면 그 선 */ edge?: string };
 
 export type EditorState = {
   doc: CanvasData;
@@ -31,12 +35,23 @@ export type EditorState = {
   guides?: Guides;
   wire?: Wire;
   marquee?: Box;
+  /** 펜으로 긋고 있는 점들 [x0, y0, …] */
+  stroke?: number[];
+  /** 움직이는 중인 카드의 지금 자리. 문서에는 이미 끝난 자리가 들어 있습니다. */
+  motion?: ReadonlyMap<string, Box>;
+  entering: ReadonlySet<string>;
+  leaving: readonly CanvasNode[];
+  /** AI가 지금 손대고 있는 자리 */
+  agent?: { at: Point; label: string };
   canUndo: boolean;
   canRedo: boolean;
 };
 
 const EMPTY = new Set<string>();
 const HISTORY_LIMIT = 200;
+const MOVE_MS = 380;
+const ENTER_MS = 520;
+const LEAVE_MS = 200;
 
 /**
  * 편집기의 상태와 실행 취소 기록. 끌기처럼 여러 프레임에 걸친 변경은
@@ -49,6 +64,10 @@ export class EditorStore {
   private snapshot?: CanvasData;
   private listeners = new Set<() => void>();
   onChange?: (doc: CanvasData) => void;
+  /** 새로 긋는 선의 모양 */
+  line: Partial<CanvasEdge> = {};
+  private frame = 0;
+  private folded?: { doc: CanvasData; value: ReturnType<typeof foldedNodes>; nodes: CanvasNode[] };
 
   constructor(doc: CanvasData) {
     this.state = {
@@ -58,6 +77,8 @@ export class EditorStore {
       cam: { x: 0, y: 0, k: 1 },
       view: { width: 0, height: 0 },
       tool: 'select',
+      entering: EMPTY,
+      leaving: [],
       canUndo: false,
       canRedo: false,
     };
@@ -77,8 +98,71 @@ export class EditorStore {
   get doc() {
     return this.state.doc;
   }
-  get inTransaction() {
-    return !!this.snapshot;
+  private fold() {
+    const doc = this.state.doc;
+    if (this.folded?.doc !== doc) {
+      const value = foldedNodes(doc);
+      this.folded = { doc, value, nodes: value.hidden.size ? doc.nodes.filter((n) => !value.hidden.has(n.id)) : doc.nodes };
+    }
+    return this.folded;
+  }
+  /** 접은 가지를 뺀, 화면에 보이는 카드 */
+  get visible() {
+    return this.fold().nodes;
+  }
+  get folds() {
+    return this.fold().value;
+  }
+
+  // 움직임. 문서는 바로 바꾸고 화면만 뒤따라옵니다.
+
+  /** 두 문서의 차이를 보고 옮겨진 것은 밀고, 새것은 나타나게, 지운 것은 사라지게 합니다. */
+  private animate(before: readonly CanvasNode[], prev: CanvasData, shown?: ReadonlyMap<string, Box>) {
+    if (reducedMotion()) return;
+    const after = this.visible;
+    const old = new Map(before.map((n) => [n.id, n]));
+    const now = new Set(after.map((n) => n.id));
+    const enter = after.filter((n) => !old.has(n.id)).map((n) => n.id);
+    const gone = before.filter((n) => !now.has(n.id));
+    const oldEdges = new Set(prev.edges.map((e) => e.id));
+    enter.push(...this.state.doc.edges.filter((e) => !oldEdges.has(e.id)).map((e) => e.id));
+    const moves: { id: string; from: Box; to: Box }[] = [];
+    for (const n of after) {
+      const from = shown?.get(n.id) ?? old.get(n.id);
+      if (from && (from.x !== n.x || from.y !== n.y || from.width !== n.width || from.height !== n.height)) moves.push({ id: n.id, from, to: n });
+    }
+    // 아주 큰 지도 전체가 움직일 때는 매 프레임 선을 다시 계산하는 값이 커서 바로 바꿉니다.
+    const glide = moves.length > 0 && after.length <= 500;
+    const at = (p: number) => {
+      const e = easeOut(p);
+      return new Map(moves.map(({ id, from, to }) => [id, { x: from.x + (to.x - from.x) * e, y: from.y + (to.y - from.y) * e, width: from.width + (to.width - from.width) * e, height: from.height + (to.height - from.height) * e }]));
+    };
+    this.state = {
+      ...this.state,
+      motion: glide ? at(0) : undefined,
+      entering: enter.length ? new Set([...this.state.entering, ...enter]) : this.state.entering,
+      leaving: gone.length ? [...this.state.leaving, ...gone] : this.state.leaving,
+    };
+    if (enter.length) setTimeout(() => this.set({ entering: new Set([...this.state.entering].filter((id) => !enter.includes(id))) }), ENTER_MS);
+    if (gone.length) setTimeout(() => this.set({ leaving: this.state.leaving.filter((n) => !gone.includes(n)) }), LEAVE_MS);
+    if (glide) {
+      const t0 = performance.now();
+      const step = (t: number) => {
+        const p = Math.max(0, Math.min(1, (t - t0) / MOVE_MS));
+        this.set({ motion: p < 1 ? at(p) : undefined });
+        if (p < 1) this.frame = requestAnimationFrame(step);
+      };
+      this.frame = requestAnimationFrame(step);
+    }
+  }
+  private swap(next: CanvasData, patch: Partial<EditorState>) {
+    const before = this.visible,
+      prev = this.state.doc,
+      shown = this.state.motion;
+    cancelAnimationFrame(this.frame);
+    this.state = { ...this.state, ...patch, doc: next, motion: undefined };
+    this.animate(before, prev, shown);
+    this.listeners.forEach((l) => l());
   }
 
   /** 기록에 남기는 변경 */
@@ -89,8 +173,15 @@ export class EditorStore {
       if (this.past.length > HISTORY_LIMIT) this.past.shift();
       this.future = [];
     }
-    this.set({ ...patch, doc: next, ...this.flags() });
-    if (!this.snapshot) this.onChange?.(next);
+    this.swap(next, { ...patch, ...this.flags() });
+    if (!this.snapshot || this.state.editing) this.onChange?.(next);
+  }
+
+  /** 방금 한 일에 덧붙입니다. 기록에 새 단계를 남기지 않습니다. */
+  amend(next: CanvasData) {
+    if (next === this.state.doc) return;
+    this.swap(next, {});
+    this.onChange?.(next);
   }
 
   begin() {
@@ -98,7 +189,10 @@ export class EditorStore {
   }
   /** 진행 중인 변경을 화면에만 보여 줍니다. */
   preview(next: CanvasData, patch: Partial<EditorState> = {}) {
-    this.set({ ...patch, doc: next });
+    cancelAnimationFrame(this.frame);
+    this.set({ ...patch, doc: next, motion: undefined });
+    // 글은 쓰는 동안에도 저장해서, 쓰다가 앱을 닫아도 남아 있게 합니다.
+    if (this.state.editing) this.onChange?.(next);
   }
   end() {
     const start = this.snapshot;
@@ -113,7 +207,9 @@ export class EditorStore {
   cancel() {
     const start = this.snapshot;
     this.snapshot = undefined;
-    if (start) this.set({ doc: start });
+    if (!start || start === this.state.doc) return;
+    this.swap(start, { ...this.pruneSelection(start) });
+    this.onChange?.(start);
   }
 
   undo() {
@@ -121,23 +217,14 @@ export class EditorStore {
     const prev = this.past.pop();
     if (!prev) return;
     this.future.push(this.state.doc);
-    this.set({ doc: prev, editing: undefined, ...this.flags(), ...this.pruneSelection(prev) });
+    this.swap(prev, { editing: undefined, ...this.flags(), ...this.pruneSelection(prev) });
     this.onChange?.(prev);
-  }
-  /** 방금 한 일을 되돌리되 다시 실행할 거리로 남기지 않습니다. 비워 둔 새 카드를 치울 때 씁니다. */
-  discard() {
-    const before = this.future.length;
-    this.undo();
-    if (this.future.length > before) {
-      this.future.pop();
-      this.set(this.flags());
-    }
   }
   redo() {
     const next = this.future.pop();
     if (!next) return;
     this.past.push(this.state.doc);
-    this.set({ doc: next, editing: undefined, ...this.flags(), ...this.pruneSelection(next) });
+    this.swap(next, { editing: undefined, ...this.flags(), ...this.pruneSelection(next) });
     this.onChange?.(next);
   }
   /** 바깥에서 파일이 바뀌었을 때 기록을 비우고 새로 시작합니다. */
@@ -145,7 +232,7 @@ export class EditorStore {
     this.past = [];
     this.future = [];
     this.snapshot = undefined;
-    this.set({ doc, selectedNodes: EMPTY, selectedEdges: EMPTY, editing: undefined, ...this.flags() });
+    this.set({ doc, selectedNodes: EMPTY, selectedEdges: EMPTY, editing: undefined, motion: undefined, entering: EMPTY, leaving: [], ...this.flags() });
   }
 
   private flags() {
@@ -173,6 +260,13 @@ export class EditorStore {
     else next.add(id);
     this.set({ selectedNodes: next, selectedEdges: EMPTY });
   }
+  /** 함께 옮겨야 하는 카드. 그룹 안의 카드와 접어 둔 가지까지 들어갑니다. */
+  carry(ids: Iterable<string> = this.state.selectedNodes) {
+    const doc = this.state.doc;
+    const out = new Set(ids);
+    if (this.folds.hidden.size) for (const id of [...out]) if (this.node(id)?.branchFolded) for (const d of descendants(doc, id)) if (this.folds.hidden.has(d)) out.add(d);
+    return moveSet(doc.nodes, out);
+  }
   get selectedNodeList() {
     return this.state.doc.nodes.filter((n) => this.state.selectedNodes.has(n.id));
   }
@@ -197,6 +291,8 @@ export class EditorStore {
   addNode(node: CanvasNode, opts: { edit?: boolean; select?: boolean } = {}) {
     const doc = this.state.doc;
     const nodes = node.type === 'group' ? [node, ...doc.nodes] : [...doc.nodes, node];
+    // 새 카드에 글을 쓰는 동안은 한 단계로 묶어서, 실행 취소하면 카드까지 한 번에 사라집니다.
+    if (opts.edit) this.begin();
     this.commit(
       { ...doc, nodes },
       {
@@ -211,7 +307,7 @@ export class EditorStore {
     const doc = this.state.doc;
     const exists = doc.edges.find((e) => e.fromNode === edge.fromNode && e.toNode === edge.toNode && e.fromSide === edge.fromSide && e.toSide === edge.toSide);
     if (exists) return exists.id;
-    const full = { id: newId(), ...edge } as CanvasEdge;
+    const full = { id: newId(), ...this.line, ...edge } as CanvasEdge;
     this.commit({ ...doc, edges: [...doc.edges, full] });
     return full.id;
   }
@@ -239,8 +335,7 @@ export class EditorStore {
         return { x: snapToGrid(c.x - 300), y: snapToGrid(c.y - 200), width: 600, height: 400 };
       })();
     const group: CanvasNode = { id: newId(), type: 'group', label: '', ...box };
-    this.addNode(group);
-    this.set({ editing: { kind: 'node', id: group.id, fresh: true } });
+    this.addNode(group, { edit: true });
     return group;
   }
 

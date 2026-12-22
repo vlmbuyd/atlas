@@ -1,7 +1,8 @@
 import { useEffect, useRef } from 'react';
-import type { Point } from '@atlas/core';
+import { mixCamera, type Camera, type Point } from '@atlas/core';
 
-export type WheelIntent = { kind: 'zoom'; factor: number; at: Point } | { kind: 'pan'; dx: number; dy: number };
+/** step은 마우스 휠처럼 뚝뚝 끊어져 들어오는 확대인지 */
+export type WheelIntent = { kind: 'zoom'; factor: number; at: Point; step?: boolean } | { kind: 'pan'; dx: number; dy: number };
 
 /**
  * 휠과 트랙패드 입력을 확대와 이동으로 나눕니다.
@@ -34,7 +35,7 @@ export function useWheel(ref: React.RefObject<HTMLElement | null>, handler: (int
         dy = e.deltaY * unit;
       if (e.ctrlKey || e.metaKey || (wheelZoom && !e.shiftKey)) {
         const factor = Math.exp(-Math.max(-60, Math.min(60, dy)) * (e.ctrlKey ? 0.01 : 0.0025));
-        latest.current({ kind: 'zoom', factor, at: local(e) });
+        latest.current({ kind: 'zoom', factor, at: local(e), step: Math.abs(dy) >= 40 });
       } else if (e.shiftKey && !dx) latest.current({ kind: 'pan', dx: -dy, dy: 0 });
       else latest.current({ kind: 'pan', dx: -dx, dy: -dy });
     };
@@ -125,4 +126,88 @@ export function gridBackground(cam: { x: number; y: number; k: number }) {
   let step = 20 * cam.k;
   while (step < 14) step *= 5;
   return { backgroundSize: `${step}px ${step}px`, backgroundPosition: `${cam.x}px ${cam.y}px` };
+}
+
+export const reducedMotion = () => typeof matchMedia !== 'undefined' && matchMedia('(prefers-reduced-motion: reduce)').matches;
+export const easeOut = (t: number) => 1 - Math.pow(1 - t, 3.2);
+
+/** 카메라를 부드럽게 옮깁니다. 사용자가 직접 움직이기 시작하면 stop()으로 멈춥니다. */
+export class Glide {
+  private frame = 0;
+  private goal?: Camera;
+  constructor(
+    private get: () => Camera,
+    private set: (c: Camera) => void,
+  ) {}
+  stop() {
+    cancelAnimationFrame(this.frame);
+    this.goal = undefined;
+  }
+  /** 정해진 시간 안에 목표까지 갑니다. */
+  to(target: Camera, ms = 420) {
+    this.stop();
+    if (reducedMotion()) return this.set(target);
+    const from = this.get();
+    const t0 = performance.now();
+    const step = (t: number) => {
+      // requestAnimationFrame 이 넘기는 시각은 그 프레임이 시작한 때라 t0 보다 앞설 수 있습니다.
+      const p = Math.max(0, Math.min(1, (t - t0) / ms));
+      this.set(mixCamera(from, target, easeOut(p)));
+      if (p < 1) this.frame = requestAnimationFrame(step);
+    };
+    this.frame = requestAnimationFrame(step);
+  }
+  /** 휠처럼 이어서 들어오는 목표를 뒤쫓습니다. next에는 지금 향하는 목표가 들어옵니다. */
+  chase(next: (c: Camera) => Camera) {
+    if (reducedMotion()) return this.set(next(this.get()));
+    const goal = next(this.goal ?? this.get());
+    this.stop();
+    this.goal = goal;
+    let last = performance.now();
+    const step = (t: number) => {
+      const p = 1 - Math.exp(-Math.max(1, t - last) / 55);
+      last = t;
+      const now = this.get();
+      const near = Math.abs(goal.k / now.k - 1) < 0.002 && Math.hypot(goal.x - now.x, goal.y - now.y) < 0.5;
+      this.set(near ? goal : mixCamera(now, goal, p));
+      if (near) this.goal = undefined;
+      else this.frame = requestAnimationFrame(step);
+    };
+    this.frame = requestAnimationFrame(step);
+  }
+  /** 손을 뗀 뒤 밀던 속도(px/ms)로 조금 더 미끄러집니다. */
+  fling(vx: number, vy: number) {
+    this.stop();
+    if (Math.hypot(vx, vy) < 0.25 || reducedMotion()) return;
+    let last = performance.now();
+    const step = (t: number) => {
+      const dt = Math.max(1, Math.min(40, t - last));
+      last = t;
+      const c = this.get();
+      this.set({ ...c, x: c.x + vx * dt, y: c.y + vy * dt });
+      const slow = Math.exp(-dt / 180);
+      vx *= slow;
+      vy *= slow;
+      if (Math.hypot(vx, vy) > 0.02) this.frame = requestAnimationFrame(step);
+    };
+    this.frame = requestAnimationFrame(step);
+  }
+}
+
+/** 끄는 동안의 최근 속도를 잽니다. */
+export class Speed {
+  private marks: { t: number; p: Point }[] = [];
+  add(p: Point) {
+    const t = performance.now();
+    this.marks.push({ t, p });
+    while (this.marks.length > 2 && t - this.marks[0].t > 90) this.marks.shift();
+  }
+  read() {
+    const a = this.marks[0],
+      b = this.marks[this.marks.length - 1];
+    this.marks = [];
+    // 멈췄다가 뗀 손은 던진 것이 아닙니다.
+    if (!a || !b || b.t - a.t < 8 || performance.now() - b.t > 60) return { x: 0, y: 0 };
+    return { x: (b.p.x - a.p.x) / (b.t - a.t), y: (b.p.y - a.p.y) / (b.t - a.t) };
+  }
 }

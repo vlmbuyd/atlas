@@ -292,4 +292,174 @@ export const Icon = {
       <path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z" />
     </svg>
   ),
+  Text: (p: P) => (
+    <svg {...base(p)}>
+      <path d="M5 7V5h14v2M12 5v14M9 19h6" />
+    </svg>
+  ),
+  Pen: (p: P) => (
+    <svg {...base(p)}>
+      <path d="M4 20c4-1 3-5 6-5s1 4 4 4 3-3 6-3" /><path d="m9 10 7-7 3 3-7 7-4 1z" />
+    </svg>
+  ),
+  Pill: (p: P) => (
+    <svg {...base(p)}>
+      <rect x="3" y="7.5" width="18" height="9" rx="4.5" />
+    </svg>
+  ),
+  Circle: (p: P) => (
+    <svg {...base(p)}>
+      <ellipse cx="12" cy="12" rx="9" ry="7" />
+    </svg>
+  ),
+  Diamond: (p: P) => (
+    <svg {...base(p)}>
+      <path d="M12 3.5 21 12l-9 8.5L3 12z" />
+    </svg>
+  ),
+  Note: (p: P) => (
+    <svg {...base(p)}>
+      <path d="M4 4h16v11l-5 5H4z" /><path d="M20 15h-5v5" />
+    </svg>
+  ),
+  Shapes: (p: P) => (
+    <svg {...base(p)}>
+      <rect x="3.5" y="3.5" width="9" height="9" rx="2" /><circle cx="15.5" cy="15.5" r="5" />
+    </svg>
+  ),
+  Curve: (p: P) => (
+    <svg {...base(p)}>
+      <path d="M4 18C12 18 12 6 20 6" />
+    </svg>
+  ),
+  Elbow: (p: P) => (
+    <svg {...base(p)}>
+      <path d="M4 18h6a2 2 0 0 0 2-2V8a2 2 0 0 1 2-2h6" />
+    </svg>
+  ),
+  Straight: (p: P) => (
+    <svg {...base(p)}>
+      <path d="M4 18 20 6" />
+    </svg>
+  ),
+  Solid: (p: P) => (
+    <svg {...base(p)}>
+      <path d="M3 12h18" />
+    </svg>
+  ),
+  Dashed: (p: P) => (
+    <svg {...base(p)}>
+      <path d="M3 12h18" strokeDasharray="4.5 4" />
+    </svg>
+  ),
+  Dotted: (p: P) => (
+    <svg {...base(p)}>
+      <path d="M4 12h17" strokeDasharray="0.1 4" strokeWidth="2.6" />
+    </svg>
+  ),
+  Thin: (p: P) => (
+    <svg {...base(p)}>
+      <path d="M3 12h18" strokeWidth="1.1" />
+    </svg>
+  ),
+  Bold: (p: P) => (
+    <svg {...base(p)}>
+      <path d="M3 12h18" strokeWidth="4" />
+    </svg>
+  ),
+  Flow: (p: P) => (
+    <svg {...base(p)}>
+      <path d="M3 9h5M11 9h10M3 15h10M16 15h5" />
+    </svg>
+  ),
+  Tidy: (p: P) => (
+    <svg {...base(p)}>
+      <rect x="3" y="9.5" width="6" height="5" rx="1.5" /><rect x="15" y="3.5" width="6" height="5" rx="1.5" /><rect x="15" y="15.5" width="6" height="5" rx="1.5" /><path d="M9 12h3M15 6h-1a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h1" />
+    </svg>
+  ),
+  LayoutBoth: (p: P) => (
+    <svg {...base(p)}>
+      <rect x="9" y="9.5" width="6" height="5" rx="1.5" /><path d="M9 12H7M15 12h2M7 6v12M17 6v12M7 6H4M7 18H4M17 6h3M17 18h3" />
+    </svg>
+  ),
+  LayoutDown: (p: P) => (
+    <svg {...base(p)}>
+      <rect x="9" y="3.5" width="6" height="5" rx="1.5" /><path d="M12 8.5V13M5 17v-2a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2v2M12 13v4" />
+    </svg>
+  ),
+  LayoutRadial: (p: P) => (
+    <svg {...base(p)}>
+      <circle cx="12" cy="12" r="3" /><path d="M12 9V3.5M12 15v5.5M9 12H3.5M15 12h5.5M9.8 9.8 6 6M14.2 14.2 18 18" />
+    </svg>
+  ),
+  Play: (p: P) => (
+    <svg {...base(p)}>
+      <path d="M7 4.5v15l12-7.5z" />
+    </svg>
+  ),
+  Left: (p: P) => (
+    <svg {...base(p)}>
+      <path d="m14.5 5-7 7 7 7" />
+    </svg>
+  ),
+  Right: (p: P) => (
+    <svg {...base(p)}>
+      <path d="m9.5 5 7 7-7 7" />
+    </svg>
+  ),
+  TextLeft: (p: P) => (
+    <svg {...base(p)}>
+      <path d="M4 6h16M4 12h10M4 18h13" />
+    </svg>
+  ),
+  TextCenter: (p: P) => (
+    <svg {...base(p)}>
+      <path d="M4 6h16M7 12h10M5.5 18h13" />
+    </svg>
+  ),
+  TextRight: (p: P) => (
+    <svg {...base(p)}>
+      <path d="M4 6h16M10 12h10M7 18h13" />
+    </svg>
+  ),
+  Spark: (p: P) => (
+    <svg {...base(p)}>
+      <path d="M12 3.5 13.8 9 19 11l-5.2 2L12 18.5 10.2 13 5 11l5.2-2zM19 16.5v4M17 18.5h4" />
+    </svg>
+  ),
+  Share: (p: P) => (
+    <svg {...base(p)}>
+      <circle cx="6" cy="12" r="2.6" /><circle cx="17.5" cy="6" r="2.6" /><circle cx="17.5" cy="18" r="2.6" /><path d="m8.3 10.8 7-3.6M8.3 13.2l7 3.6" />
+    </svg>
+  ),
+  Camera: (p: P) => (
+    <svg {...base(p)}>
+      <path d="M4 8.5a2 2 0 0 1 2-2h2l1.5-2h5l1.5 2h2a2 2 0 0 1 2 2V17a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2z" /><circle cx="12" cy="12.5" r="3.4" />
+    </svg>
+  ),
+  Stop: (p: P) => (
+    <svg {...base(p)}>
+      <rect x="7" y="7" width="10" height="10" rx="2" fill="currentColor" />
+    </svg>
+  ),
+  Up: (p: P) => (
+    <svg {...base(p)}>
+      <path d="M12 19V6M6 11.5 12 5.5l6 6" />
+    </svg>
+  ),
+  Page: (p: P) => (
+    <svg {...base(p)}>
+      <path d="M6 3.5h8l4.5 4.5V20a.5.5 0 0 1-.5.5H6a.5.5 0 0 1-.5-.5V4a.5.5 0 0 1 .5-.5zM13.5 3.5V8.5h5" />
+    </svg>
+  ),
+  FolderPlus: (p: P) => (
+    <svg {...base(p)}>
+      <path d="M3.5 7a2 2 0 0 1 2-2h4l2 2.5h7a2 2 0 0 1 2 2V17a2 2 0 0 1-2 2h-13a2 2 0 0 1-2-2zM12 10.5v5M9.5 13h5" />
+    </svg>
+  ),
+  Panel: (p: P) => (
+    <svg {...base(p)}>
+      <rect x="3.5" y="4.5" width="17" height="15" rx="3" /><path d="M9.5 4.5v15" />
+    </svg>
+  ),
 };

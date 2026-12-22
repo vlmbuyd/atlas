@@ -22,7 +22,12 @@
   --atlas-c5: #2f9bb8;
   --atlas-c6: #8a63d2;
   --atlas-font: 'Pretendard Variable', Pretendard, -apple-system, BlinkMacSystemFont, 'Apple SD Gothic Neo', 'Noto Sans KR', system-ui, sans-serif;
-  --atlas-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
+  --atlas-mono: 'JetBrains Mono Variable', 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
+  /* 블로그와 같은 손글씨. 앱이 글꼴 파일을 불러오고, 없으면 기본 글꼴로 보입니다. */
+  --atlas-hand: 'Nanum Pen Script', 'Gaegu', var(--atlas-font);
+  --atlas-sign: 'Gaegu', 'Nanum Pen Script', var(--atlas-font);
+  --atlas-serif: 'Gowun Batang', 'Apple SD Gothic Neo', serif;
+  --atlas-ease: cubic-bezier(0.22, 1, 0.36, 1);
   color: var(--atlas-text);
   font-family: var(--atlas-font);
   -webkit-font-smoothing: antialiased;
@@ -128,9 +133,10 @@ svg.atlas-edges {
   border: 1.5px solid var(--atlas-line-strong);
   box-shadow: var(--atlas-shadow);
   transition:
-    box-shadow 0.15s,
-    opacity 0.2s,
-    border-color 0.15s;
+    box-shadow 0.2s var(--atlas-ease),
+    opacity 0.25s,
+    background-color 0.25s,
+    border-color 0.2s;
 }
 .atlas-node[data-color] {
   border-color: var(--atlas-card);
@@ -161,6 +167,12 @@ svg.atlas-edges {
   overflow: auto;
   scrollbar-width: thin;
 }
+/* 한두 줄짜리 낮은 카드는 글을 세로 가운데에 둡니다. */
+.atlas-node[data-short]:not([data-editing]) > .atlas-body {
+  display: grid;
+  align-content: safe center;
+  padding-block: 8px;
+}
 /* 글자 맞춤: 카드 크기에 맞춰 글자를 줄이고 가운데에 둡니다. 글자 크기는 스크립트가 정합니다. */
 .atlas-fit .atlas-node--text > .atlas-body {
   display: flex;
@@ -185,6 +197,177 @@ svg.atlas-edges {
 }
 .atlas-node[data-media] {
   background: var(--atlas-surface-2);
+}
+
+.atlas-node[data-entering] {
+  animation: atlas-enter 0.42s var(--atlas-ease) backwards;
+}
+.atlas-node[data-leaving] {
+  pointer-events: none;
+  animation: atlas-leave 0.2s ease-in forwards;
+}
+@keyframes atlas-enter {
+  from {
+    opacity: 0;
+    transform: scale(0.86);
+  }
+}
+@keyframes atlas-leave {
+  to {
+    opacity: 0;
+    transform: scale(0.92);
+  }
+}
+
+/* 카드 없이 바로 쓴 글 */
+.atlas-node[data-plain] {
+  background: none;
+  border: 0;
+  box-shadow: none;
+  border-radius: 6px;
+}
+.atlas-plain {
+  font-family: var(--atlas-face, var(--atlas-font));
+  font-size: var(--atlas-size, 20px);
+  line-height: 1.3;
+  color: var(--atlas-card, var(--atlas-text));
+  padding: 2px 4px;
+  white-space: pre;
+}
+.atlas-node[data-wrap] .atlas-plain {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.atlas-node[data-plain][data-selected] {
+  box-shadow: 0 0 0 calc(1.5px / var(--atlas-k, 1)) var(--atlas-accent);
+}
+.atlas-node[data-align='center'] :is(.atlas-md, .atlas-plain, textarea) {
+  text-align: center;
+}
+.atlas-node[data-align='right'] :is(.atlas-md, .atlas-plain, textarea) {
+  text-align: right;
+}
+
+/* 도형 */
+.atlas-node[data-border='dashed'] {
+  border-style: dashed;
+}
+.atlas-node[data-border='dotted'] {
+  border-style: dotted;
+}
+.atlas-node[data-shape='pill'] {
+  border-radius: 999px;
+}
+.atlas-node[data-shape='circle'] {
+  border-radius: 50%;
+}
+.atlas-node:is([data-shape='pill'], [data-shape='circle'], [data-shape='diamond']) > .atlas-body {
+  display: grid;
+  align-content: center;
+  text-align: center;
+  padding: 8px 20px;
+}
+.atlas-node[data-shape='diamond'] {
+  background: none;
+  border-color: transparent;
+  box-shadow: none;
+}
+.atlas-node[data-shape='diamond'] > .atlas-body {
+  padding: 14% 18%;
+}
+.atlas-node[data-shape='diamond'][data-selected] {
+  box-shadow: 0 0 0 calc(1.5px / var(--atlas-k, 1)) var(--atlas-accent);
+}
+.atlas-shape {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+}
+.atlas-shape path {
+  fill: var(--atlas-surface);
+  stroke: var(--atlas-card, var(--atlas-line-strong));
+  stroke-width: 1.5;
+  stroke-linejoin: round;
+  vector-effect: non-scaling-stroke;
+}
+.atlas-node[data-color] > .atlas-shape path {
+  fill: color-mix(in srgb, var(--atlas-card) 9%, var(--atlas-surface));
+}
+.atlas-node[data-shape='note'] {
+  --atlas-note: var(--atlas-card, var(--atlas-c3));
+  border-color: transparent;
+  border-radius: 4px 4px 14px 4px;
+  background: color-mix(in srgb, var(--atlas-note) 32%, var(--atlas-surface));
+}
+.atlas-node[data-shape='note'][data-selected] {
+  border-color: var(--atlas-accent);
+}
+
+/* 펜 */
+.atlas-node[data-ink] {
+  background: none;
+  border: 0;
+  box-shadow: none;
+  pointer-events: none;
+}
+.atlas-node[data-ink][data-selected] {
+  box-shadow: 0 0 0 calc(1.5px / var(--atlas-k, 1)) var(--atlas-accent);
+}
+.atlas-ink {
+  display: block;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+}
+.atlas-ink path {
+  fill: none;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.atlas-ink-line {
+  stroke: var(--atlas-card, var(--atlas-text));
+}
+.atlas-ink-hit {
+  stroke: transparent;
+  stroke-width: 16;
+  pointer-events: stroke;
+}
+
+/* 접어 둔 가지 */
+.atlas-fold {
+  position: absolute;
+  min-width: 26px;
+  height: 26px;
+  padding: 0 7px;
+  border-radius: 13px;
+  border: 1.5px solid var(--atlas-card, var(--atlas-line-strong));
+  background: var(--atlas-surface);
+  color: var(--atlas-text-2);
+  font: 650 13px var(--atlas-font);
+  cursor: pointer;
+  pointer-events: auto;
+  transition: scale 0.2s var(--atlas-ease);
+}
+.atlas-fold:hover {
+  scale: 1.12;
+}
+.atlas-fold[data-side='right'] {
+  left: calc(100% + 8px);
+  top: calc(50% - 13px);
+}
+.atlas-fold[data-side='left'] {
+  right: calc(100% + 8px);
+  top: calc(50% - 13px);
+}
+.atlas-fold[data-side='bottom'] {
+  top: calc(100% + 8px);
+  left: calc(50% - 13px);
+}
+.atlas-fold[data-side='top'] {
+  bottom: calc(100% + 8px);
+  left: calc(50% - 13px);
 }
 
 /* 그룹 */
@@ -229,7 +412,8 @@ svg.atlas-edges {
 
 /* 마크다운 */
 .atlas-md {
-  font-size: 16px;
+  font-family: var(--atlas-face, inherit);
+  font-size: var(--atlas-size, 16px);
   line-height: 1.6;
   letter-spacing: -0.01em;
   word-break: keep-all;
@@ -454,8 +638,57 @@ svg.atlas-edges {
 .atlas-edge-line {
   fill: none;
   stroke: var(--atlas-edge, var(--atlas-edge-default));
-  stroke-width: 2.25;
+  stroke-width: var(--w, 2.25);
   stroke-linecap: round;
+  transition:
+    stroke 0.2s,
+    stroke-width 0.2s;
+}
+.atlas-edge[data-weight='thin'] {
+  --w: 1.4;
+}
+.atlas-edge[data-weight='bold'] {
+  --w: 4;
+}
+.atlas-edge[data-path='dotted'] .atlas-edge-line {
+  stroke-dasharray: 0.1 7;
+  stroke-width: calc(var(--w, 2.25) * 1.3);
+}
+.atlas-edge[data-path='short-dashed'] .atlas-edge-line {
+  stroke-dasharray: 5 7;
+}
+.atlas-edge[data-path='long-dashed'] .atlas-edge-line {
+  stroke-dasharray: 11 9;
+}
+.atlas-edge[data-flow] .atlas-edge-line {
+  stroke-dasharray: 11 9;
+  animation: atlas-flow 0.9s linear infinite;
+}
+.atlas-edge[data-flow][data-path='dotted'] .atlas-edge-line {
+  stroke-dasharray: 0.1 9.9;
+}
+@keyframes atlas-flow {
+  from {
+    stroke-dashoffset: 20;
+  }
+}
+.atlas-edge[data-entering]:not([data-path], [data-flow]) .atlas-edge-line {
+  stroke-dasharray: 1;
+  animation: atlas-draw 0.5s var(--atlas-ease) backwards;
+}
+.atlas-edge[data-entering] .atlas-edge-arrow,
+.atlas-edge-label[data-entering] {
+  animation: atlas-appear 0.25s 0.3s ease-out backwards;
+}
+@keyframes atlas-draw {
+  from {
+    stroke-dashoffset: 1;
+  }
+}
+@keyframes atlas-appear {
+  from {
+    opacity: 0;
+  }
 }
 .atlas-edge-arrow {
   fill: var(--atlas-edge, var(--atlas-edge-default));
@@ -470,7 +703,7 @@ svg.atlas-edges {
 }
 .atlas-edge[data-selected] .atlas-edge-line {
   stroke: var(--atlas-accent);
-  stroke-width: 3;
+  stroke-width: calc(var(--w, 2.25) + 0.75);
 }
 .atlas-edge[data-selected] .atlas-edge-arrow {
   fill: var(--atlas-accent);
@@ -526,4 +759,15 @@ svg.atlas-edges {
 .atlas-view-controls button:hover {
   background: var(--atlas-surface-2);
   color: var(--atlas-text);
+}
+
+/* 움직임을 줄여 달라고 설정한 기기에서는 모두 바로 바뀝니다. */
+@media (prefers-reduced-motion: reduce) {
+  .atlas-root,
+  .atlas-root * {
+    animation-duration: 0.01ms !important;
+    animation-delay: 0s !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
 }

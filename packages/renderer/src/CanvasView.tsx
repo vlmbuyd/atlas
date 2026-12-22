@@ -5,6 +5,7 @@ import {
   boundsOf,
   clamp,
   fitBox,
+  foldedNodes,
   parseCanvas,
   zoomAt,
   type Box,
@@ -13,8 +14,8 @@ import {
   type CanvasNode,
   type Point,
 } from '@atlas/core';
-import { AssetsContext, Scene, type Assets } from './Scene';
-import { Pinch, gridBackground, useSize, useWheel } from './gestures';
+import { AssetsContext, Scene, foldSides, type Assets } from './Scene';
+import { Glide, Pinch, Speed, gridBackground, useSize, useWheel } from './gestures';
 
 type View = { width: number; height: number };
 
@@ -99,13 +100,20 @@ export const CanvasView = forwardRef<CanvasViewHandle, CanvasViewProps>(function
     theme,
     children,
   } = props;
-  const data = useMemo(() => (typeof canvas === 'string' ? parseCanvas(canvas).canvas : canvas), [canvas]);
+  const source = useMemo(() => (typeof canvas === 'string' ? parseCanvas(canvas).canvas : canvas), [canvas]);
+  // 접어 둔 가지는 뷰어에서도 숫자를 눌러 펼쳐 볼 수 있습니다. 파일은 바꾸지 않습니다.
+  const [opened, setOpened] = useState<ReadonlySet<string>>(() => new Set());
+  const { data, folds } = useMemo(() => {
+    const doc = opened.size ? { ...source, nodes: source.nodes.map((n) => (opened.has(n.id) ? { ...n, branchFolded: false } : n)) } : source;
+    const { hidden, counts } = foldedNodes(doc);
+    return { data: hidden.size ? { ...doc, nodes: doc.nodes.filter((n) => !hidden.has(n.id)) } : doc, folds: foldSides(doc, counts) };
+  }, [source, opened]);
+  const unfold = useCallback((id: string) => setOpened((s) => new Set(s).add(id)), []);
   const root = useRef<HTMLDivElement>(null);
   const [size, setSize] = useState<View>({ width: 0, height: 0 });
   const sizeRef = useRef(size);
   const [cam, setCamState] = useState<Camera>({ x: 0, y: 0, k: 1 });
   const camRef = useRef(cam);
-  camRef.current = cam;
   const [ownFocus, setOwnFocus] = useState<string>();
   const focused = focus === undefined ? ownFocus : (focus ?? undefined);
   const setFocus = (id: string | undefined) => {
@@ -122,31 +130,49 @@ export const CanvasView = forwardRef<CanvasViewHandle, CanvasViewProps>(function
     min: minZoom === 'fit' ? (bounds && size.width ? Math.min(fitBox(bounds, size, pad(size), maxFitZoom).k * 0.8, 1) : MIN_ZOOM) : (minZoom ?? MIN_ZOOM),
     max: maxZoom,
   };
-  const setCam = useCallback((next: Camera | ((c: Camera) => Camera)) => {
-    setCamState((c) => {
-      const n = typeof next === 'function' ? next(c) : next;
-      const k = clamp(n.k, limits.current.min, limits.current.max);
-      if (k === n.k) return n;
-      // 가운데를 지키면서 배율만 한계 안으로 돌려놓습니다.
-      const v = sizeRef.current;
-      const cx = (v.width / 2 - n.x) / n.k,
-        cy = (v.height / 2 - n.y) / n.k;
-      return { k, x: v.width / 2 - cx * k, y: v.height / 2 - cy * k };
-    });
+  const limit = (n: Camera): Camera => {
+    const k = clamp(n.k, limits.current.min, limits.current.max);
+    if (k === n.k) return n;
+    // 가운데를 지키면서 배율만 한계 안으로 돌려놓습니다.
+    const v = sizeRef.current;
+    const cx = (v.width / 2 - n.x) / n.k,
+      cy = (v.height / 2 - n.y) / n.k;
+    return { k, x: v.width / 2 - cx * k, y: v.height / 2 - cy * k };
+  };
+  // 그리기 전에도 최신 카메라를 읽을 수 있게 ref를 함께 바꿉니다.
+  const put = useCallback((c: Camera) => {
+    camRef.current = c;
+    setCamState(c);
   }, []);
+  const [glide] = useState(() => new Glide(() => camRef.current, put));
+  useEffect(() => () => glide.stop(), [glide]);
+  /** 손으로 움직이거나 밖에서 정한 카메라는 바로 따릅니다. */
+  const setCam = useCallback((next: Camera | ((c: Camera) => Camera)) => {
+    glide.stop();
+    put(limit(typeof next === 'function' ? next(camRef.current) : next));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+  const glideTo = (next: Camera) => glide.to(limit(next));
   const zoom = (c: Camera, factor: number, at: Point) => zoomAt(c, factor, at, limits.current.min, limits.current.max);
 
   const fit = useCallback(
-    (view = sizeRef.current) => {
+    (view = sizeRef.current, smooth = false) => {
       if (!bounds || !view.width) return;
-      setCamState(fitBox(bounds, view, pad(view), maxFitZoom));
+      const c = fitBox(bounds, view, pad(view), maxFitZoom);
+      if (smooth) glide.to(c);
+      else {
+        glide.stop();
+        put(c);
+      }
     },
-    [bounds, maxFitZoom],
+    [bounds, maxFitZoom, glide, put],
   );
   const start = (view: View) => {
     const c = initialCamera?.(view, data);
-    if (c) setCamState(c);
-    else fit(view);
+    if (c) {
+      glide.stop();
+      put(c);
+    } else fit(view);
   };
 
   useSize(root, (s) => {
@@ -160,7 +186,7 @@ export const CanvasView = forwardRef<CanvasViewHandle, CanvasViewProps>(function
       return;
     }
     // 창 크기가 바뀌어도 보던 곳이 가운데에 남도록 옮깁니다.
-    if (old.width) setCamState((c) => ({ ...c, x: c.x + (s.width - old.width) / 2, y: c.y + (s.height - old.height) / 2 }));
+    if (old.width) setCam((c) => ({ ...c, x: c.x + (s.width - old.width) / 2, y: c.y + (s.height - old.height) / 2 }));
   });
   const first = useRef(true);
   useEffect(() => {
@@ -171,7 +197,7 @@ export const CanvasView = forwardRef<CanvasViewHandle, CanvasViewProps>(function
     }
     if (sizeRef.current.width) start(sizeRef.current);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [data]);
+  }, [source]);
 
   const notify = useRef(onCameraChange);
   notify.current = onCameraChange;
@@ -179,9 +205,18 @@ export const CanvasView = forwardRef<CanvasViewHandle, CanvasViewProps>(function
     if (size.width) notify.current?.(cam, size);
   }, [cam, size]);
 
-  useWheel(root, (w) => setCam((c) => (w.kind === 'zoom' ? zoom(c, w.factor, w.at) : { ...c, x: c.x + w.dx, y: c.y + w.dy })), wheelZoom);
+  useWheel(
+    root,
+    (w) => {
+      if (w.kind === 'pan') setCam((c) => ({ ...c, x: c.x + w.dx, y: c.y + w.dy }));
+      else if (w.step) glide.chase((c) => zoom(c, w.factor, w.at));
+      else setCam((c) => zoom(c, w.factor, w.at));
+    },
+    wheelZoom,
+  );
 
   const pinch = useRef(new Pinch());
+  const speed = useRef(new Speed());
   const drag = useRef<{ id: number; start: Point; last: Point; moved: boolean } | null>(null);
   const local = (e: { clientX: number; clientY: number }) => {
     const r = root.current!.getBoundingClientRect();
@@ -204,18 +239,18 @@ export const CanvasView = forwardRef<CanvasViewHandle, CanvasViewProps>(function
     camera: () => camRef.current,
     view: () => sizeRef.current,
     setCamera: setCam,
-    fit: () => fit(),
+    fit: () => fit(undefined, true),
     frame(box, options) {
       const v = sizeRef.current;
-      if (v.width) setCam(fitBox(box, v, options?.padding ?? pad(v), options?.maxZoom ?? maxZoom));
+      if (v.width) glideTo(fitBox(box, v, options?.padding ?? pad(v), options?.maxZoom ?? maxZoom));
     },
     focusNode(id) {
       const node = data.nodes.find((n) => n.id === id);
-      if (node) setCam(focusCamera(node));
+      if (node) glideTo(focusCamera(node));
     },
     zoomBy(factor, at) {
       const v = sizeRef.current;
-      setCam((c) => zoom(c, factor, at ?? { x: v.width / 2, y: v.height / 2 }));
+      glideTo(zoom(camRef.current, factor, at ?? { x: v.width / 2, y: v.height / 2 }));
     },
     element: () => root.current,
   }));
@@ -235,6 +270,7 @@ export const CanvasView = forwardRef<CanvasViewHandle, CanvasViewProps>(function
           if ((e.target as HTMLElement).closest(UI)) return;
           root.current!.setPointerCapture(e.pointerId);
           const p = local(e);
+          glide.stop();
           pinch.current.down(e.pointerId, p);
           drag.current = pinch.current.active ? null : { id: e.pointerId, start: p, last: p, moved: false };
         }}
@@ -254,11 +290,16 @@ export const CanvasView = forwardRef<CanvasViewHandle, CanvasViewProps>(function
           d.moved = true;
           setCam((c) => ({ ...c, x: c.x + p.x - d.last.x, y: c.y + p.y - d.last.y }));
           d.last = p;
+          speed.current.add(p);
         }}
         onPointerUp={(e) => {
           const d = drag.current;
           pinch.current.up(e.pointerId);
           drag.current = null;
+          if (d?.moved && d.id === e.pointerId) {
+            const v = speed.current.read();
+            glide.fling(v.x, v.y);
+          }
           if (d && !d.moved && d.id === e.pointerId) {
             const node = nodeAt(e);
             if (node && node.type !== 'group') {
@@ -277,8 +318,8 @@ export const CanvasView = forwardRef<CanvasViewHandle, CanvasViewProps>(function
         onDoubleClick={(e) => {
           if ((e.target as HTMLElement).closest(UI)) return;
           const node = nodeAt(e);
-          if (node) setCam(focusCamera(node));
-          else setCam((c) => zoom(c, 1.6, local(e)));
+          if (node) glideTo(focusCamera(node));
+          else glideTo(zoom(camRef.current, 1.6, local(e)));
         }}
         onKeyDown={(e) => {
           onKeyDown?.(e);
@@ -288,9 +329,9 @@ export const CanvasView = forwardRef<CanvasViewHandle, CanvasViewProps>(function
           else if (e.key === 'ArrowRight') setCam((c) => ({ ...c, x: c.x - step }));
           else if (e.key === 'ArrowUp') setCam((c) => ({ ...c, y: c.y + step }));
           else if (e.key === 'ArrowDown') setCam((c) => ({ ...c, y: c.y - step }));
-          else if (e.key === '+' || e.key === '=') setCam((c) => zoom(c, 1.25, center()));
-          else if (e.key === '-') setCam((c) => zoom(c, 0.8, center()));
-          else if (e.key === '0') fit();
+          else if (e.key === '+' || e.key === '=') glideTo(zoom(camRef.current, 1.25, center()));
+          else if (e.key === '-') glideTo(zoom(camRef.current, 0.8, center()));
+          else if (e.key === '0') fit(undefined, true);
           else if (e.key === 'Escape') setFocus(undefined);
           else return;
           e.preventDefault();
@@ -300,17 +341,17 @@ export const CanvasView = forwardRef<CanvasViewHandle, CanvasViewProps>(function
           className="atlas-world"
           style={{ transform: `translate(${cam.x}px, ${cam.y}px) scale(${cam.k})`, '--atlas-k': cam.k, visibility: size.width ? undefined : 'hidden' } as CSSProperties}
         >
-          <Scene nodes={data.nodes} edges={data.edges} spotlight={focused} fitText={fitText} />
+          <Scene nodes={data.nodes} edges={data.edges} spotlight={focused} fitText={fitText} folds={folds} onUnfold={unfold} />
         </div>
         {controls && (
           <div className="atlas-view-controls" data-ui onPointerDown={(e) => e.stopPropagation()}>
-            <button type="button" aria-label="축소" onClick={() => setCam((c) => zoom(c, 0.8, center()))}>
+            <button type="button" aria-label="축소" onClick={() => glideTo(zoom(camRef.current, 0.8, center()))}>
               −
             </button>
-            <button type="button" aria-label="전체 보기" onClick={() => fit()}>
+            <button type="button" aria-label="전체 보기" onClick={() => fit(undefined, true)}>
               {Math.round(cam.k * 100)}%
             </button>
-            <button type="button" aria-label="확대" onClick={() => setCam((c) => zoom(c, 1.25, center()))}>
+            <button type="button" aria-label="확대" onClick={() => glideTo(zoom(camRef.current, 1.25, center()))}>
               +
             </button>
           </div>
