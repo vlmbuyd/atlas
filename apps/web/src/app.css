@@ -17,9 +17,23 @@ html[data-theme='dark'] {
 body {
   font-family: 'Pretendard Variable', Pretendard, -apple-system, BlinkMacSystemFont, system-ui, sans-serif;
 }
-.app,
+.app {
+  position: fixed;
+  inset: 0;
+  display: flex;
+  background: var(--atlas-bg);
+}
+.app-stage {
+  position: relative;
+  flex: 1;
+  min-width: 0;
+}
 .app-editor,
 .app-blank {
+  position: absolute;
+  inset: 0;
+}
+.app-shared {
   position: fixed;
   inset: 0;
 }
@@ -39,7 +53,7 @@ body {
   border: 1px solid var(--atlas-line);
   box-shadow: var(--atlas-shadow);
 }
-.app-head--blank {
+.app-blank-head {
   position: absolute;
   top: max(12px, env(safe-area-inset-top));
   left: max(12px, env(safe-area-inset-left));
@@ -58,6 +72,11 @@ body {
   overflow: hidden;
   text-overflow: ellipsis;
   cursor: text;
+}
+.app-title small {
+  font: inherit;
+  font-weight: 500;
+  color: var(--atlas-text-3);
 }
 .app-title:hover {
   background: var(--atlas-surface-2);
@@ -89,84 +108,228 @@ body {
   background: var(--atlas-c1);
 }
 
-/* 서랍 */
+/* 왼쪽 목록 */
 .app-drawer-back,
 .app-sheet-back {
   position: fixed;
   inset: 0;
   z-index: 20;
-  background: color-mix(in srgb, #000 28%, transparent);
-  animation: atlas-fade 0.15s ease-out;
+  background: color-mix(in srgb, #000 32%, transparent);
+  animation: atlas-fade 0.18s ease-out;
 }
-.app-drawer {
-  position: absolute;
-  top: 0;
-  bottom: 0;
-  left: 0;
-  width: min(340px, 88vw);
+.app-side {
+  position: relative;
+  flex: none;
+  width: 264px;
   display: flex;
   flex-direction: column;
-  gap: 14px;
-  padding: max(14px, env(safe-area-inset-top)) 14px max(14px, env(safe-area-inset-bottom)) max(14px, env(safe-area-inset-left));
+  gap: 10px;
+  padding: max(12px, env(safe-area-inset-top)) 10px max(10px, env(safe-area-inset-bottom)) max(10px, env(safe-area-inset-left));
   box-sizing: border-box;
   background: var(--atlas-surface);
+  border-right: 1px solid var(--atlas-line);
   color: var(--atlas-text);
+  font: 14px var(--atlas-font);
+  user-select: none;
+  -webkit-user-select: none;
+}
+.app-drawer-back > .app-side {
+  height: 100%;
+  width: min(320px, 88vw);
+  border: 0;
   box-shadow: var(--atlas-shadow-lift);
-  animation: app-slide 0.2s cubic-bezier(0.2, 0.8, 0.2, 1);
+  animation: app-slide 0.32s var(--atlas-ease);
 }
 @keyframes app-slide {
   from {
     transform: translateX(-100%);
   }
 }
-.app-drawer-head {
+.app-side-head {
   display: flex;
   align-items: center;
-  justify-content: space-between;
+  gap: 9px;
+  padding-left: 6px;
 }
-.app-brand {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  font-size: 19px;
-  letter-spacing: -0.02em;
-}
-.app-label {
-  display: block;
-  font-size: 12px;
-  font-weight: 600;
-  color: var(--atlas-text-3);
-  letter-spacing: 0.02em;
-}
-.app-where {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-  padding: 12px;
-  border-radius: 12px;
-  background: var(--atlas-surface-2);
-}
-.app-where-now {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  font-weight: 600;
+.app-side-head strong {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
   font-size: 15px;
+  letter-spacing: -0.01em;
 }
-.app-where-now svg {
-  width: 18px;
-  height: 18px;
+.app-side-tools {
+  display: flex;
+  gap: 4px;
+}
+.app-side-tools .app-primary {
+  flex: 1;
+  height: 36px;
+  font-size: 14px;
+}
+.app-side .app-search {
+  height: 36px;
+  font-size: 14px;
+}
+.app-tree {
+  flex: 1;
+  min-height: 60px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  overflow: auto;
+  border-radius: 10px;
+  scrollbar-width: thin;
+}
+.app-tree[data-drop],
+.app-item[data-drop] {
+  background: var(--atlas-accent-soft);
+  box-shadow: inset 0 0 0 1.5px var(--atlas-accent);
+}
+.app-item {
+  position: relative;
+  display: flex;
+  align-items: center;
+  border-radius: 8px;
+  transition: background 0.15s;
+}
+@media (hover: hover) {
+  .app-item:hover {
+    background: var(--atlas-surface-2);
+  }
+}
+.app-item[data-current] {
+  background: var(--atlas-accent-soft);
+}
+.app-item[data-current] .app-item-main {
+  color: var(--atlas-text);
+  font-weight: 600;
+}
+.app-item-main {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  height: 34px;
+  padding: 0 4px 0 calc(8px + var(--depth, 0) * 16px);
+  border: 0;
+  background: none;
+  color: var(--atlas-text);
+  font: 14px var(--atlas-font);
+  text-align: left;
+  cursor: pointer;
+}
+.app-item-main > svg {
+  flex: none;
+  width: 17px;
+  height: 17px;
+  color: var(--atlas-text-3);
+}
+.app-item-main > .app-chevron {
+  width: 13px;
+  height: 13px;
+  margin: 0 -3px 0 -4px;
+  transition: rotate 0.22s var(--atlas-ease);
+}
+.app-item-main[aria-expanded='true'] > .app-chevron {
+  rotate: 90deg;
+}
+.app-item-main > span {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.app-item-main > small {
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--atlas-text-3);
+  font-weight: 400;
+}
+.app-item-more {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  margin-right: 2px;
+  border: 0;
+  border-radius: 7px;
+  background: none;
   color: var(--atlas-text-2);
+  cursor: pointer;
+  opacity: 0;
 }
-.app-where-actions {
+.app-item-more svg {
+  width: 17px;
+  height: 17px;
+}
+.app-item:hover .app-item-more,
+.app-item-more:focus-visible {
+  opacity: 1;
+}
+@media (hover: none) {
+  .app-item-more {
+    opacity: 1;
+  }
+  .app-item-main {
+    height: 42px;
+  }
+}
+.app-tree-menu {
+  position: absolute;
+  z-index: 5;
+}
+.app-row-edit {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  height: 34px;
+  padding: 0 4px 0 calc(8px + var(--depth, 0) * 16px);
+}
+.app-row-edit svg {
+  flex: none;
+  width: 17px;
+  height: 17px;
+  color: var(--atlas-text-3);
+}
+.app-row-edit input {
+  flex: 1;
+  min-width: 0;
+  height: 28px;
+  padding: 0 7px;
+  border: 1.5px solid var(--atlas-accent);
+  border-radius: 7px;
+  background: var(--atlas-surface);
+  color: var(--atlas-text);
+  font: 14px var(--atlas-font);
+  outline: none;
+  user-select: text;
+  -webkit-user-select: text;
+}
+.app-confirm {
   display: flex;
   flex-wrap: wrap;
   gap: 6px;
+  padding: 10px;
+  margin: 2px 0;
+  border-radius: 10px;
+  background: var(--atlas-surface-2);
+  line-height: 1.5;
 }
-.app-where-actions button,
-.app-confirm button {
+.app-confirm span {
+  width: 100%;
+}
+.app-confirm button,
+.app-side-actions button {
   height: 32px;
-  padding: 0 12px;
+  padding: 0 11px;
   border-radius: 8px;
   border: 1px solid var(--atlas-line-strong);
   background: var(--atlas-surface);
@@ -174,88 +337,485 @@ body {
   font: 500 13px var(--atlas-font);
   cursor: pointer;
 }
-.app-drawer-tools {
-  display: flex;
-  gap: 8px;
-}
-.app-drawer-tools .app-primary {
-  flex: 1;
-}
-.app-maps {
-  flex: 1;
-  margin: 0 -6px;
-  padding: 0;
-  list-style: none;
-  overflow: auto;
-}
-.app-maps li {
-  display: flex;
-  align-items: center;
-  border-radius: 10px;
-}
-.app-maps li[data-current] {
-  background: var(--atlas-accent-soft);
-}
-.app-map {
-  flex: 1;
-  min-width: 0;
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  gap: 2px;
-  padding: 10px 12px;
-  border: 0;
-  background: none;
-  color: var(--atlas-text);
-  text-align: left;
-  font: 15px var(--atlas-font);
-  cursor: pointer;
-}
-.app-map-name {
-  max-width: 100%;
-  font-weight: 600;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.app-map-date {
-  font-size: 12px;
-  color: var(--atlas-text-3);
-}
-.app-map-actions {
-  display: flex;
-  opacity: 0.6;
-}
-.app-maps li:hover .app-map-actions,
-.app-maps li[data-current] .app-map-actions {
-  opacity: 1;
-}
-.app-confirm {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 6px;
-  padding: 8px 12px;
-  font-size: 14px;
-}
-.app-confirm span {
-  width: 100%;
-}
 .app-confirm .app-danger {
   background: var(--atlas-c1);
   border-color: var(--atlas-c1);
   color: #fff;
 }
 .app-maps-empty {
-  padding: 18px 12px;
+  padding: 18px 10px;
   color: var(--atlas-text-3);
-  font-size: 14px;
 }
-.app-drawer-foot {
+.app-side-foot {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 10px 4px 0;
+  border-top: 1px solid var(--atlas-line);
+}
+.app-side-foot p {
   margin: 0;
   font-size: 12.5px;
   line-height: 1.55;
   color: var(--atlas-text-3);
+}
+.app-side-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+}
+.app-side-actions button {
+  border-color: transparent;
+  background: none;
+  color: var(--atlas-text-2);
+  padding: 0 8px;
+}
+@media (hover: hover) {
+  .app-side-actions button:hover {
+    background: var(--atlas-surface-2);
+    color: var(--atlas-text);
+  }
+}
+.app-recent summary {
+  padding: 4px 6px;
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--atlas-text-3);
+  cursor: pointer;
+}
+.app-recent ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.app-label {
+  display: flex;
+  justify-content: space-between;
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--atlas-text-3);
+}
+.app-label a {
+  color: var(--atlas-accent);
+}
+
+/* AI 채팅 */
+.app-chat {
+  flex: none;
+  width: 364px;
+  display: flex;
+  flex-direction: column;
+  box-sizing: border-box;
+  background: var(--atlas-surface);
+  border-left: 1px solid var(--atlas-line);
+  color: var(--atlas-text);
+  font: 14.5px/1.6 var(--atlas-font);
+}
+.app-chat-head {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  padding: max(10px, env(safe-area-inset-top)) 10px 8px;
+}
+.app-chat-model {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  height: 36px;
+  padding: 0 8px;
+  border: 0;
+  border-radius: 9px;
+  background: none;
+  color: var(--atlas-text);
+  font: 600 14px var(--atlas-font);
+  cursor: pointer;
+}
+.app-chat-model svg {
+  flex: none;
+  width: 19px;
+  height: 19px;
+  color: var(--atlas-accent);
+}
+.app-chat-model span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+@media (hover: hover) {
+  .app-chat-model:hover {
+    background: var(--atlas-surface-2);
+  }
+}
+.app-chat-list {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  overscroll-behavior: contain;
+  padding: 6px 16px 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  scrollbar-width: thin;
+}
+.app-chat-hello {
+  margin: auto 0;
+  text-align: center;
+  color: var(--atlas-text-2);
+}
+.app-chat-hello strong {
+  font: 400 34px/1.2 var(--atlas-hand);
+  color: var(--atlas-text);
+}
+.app-chat-hello p {
+  margin: 10px 8px 0;
+}
+.app-msg {
+  animation: app-rise 0.3s var(--atlas-ease);
+}
+@keyframes app-rise {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+}
+.app-msg--user {
+  align-self: flex-end;
+  max-width: 88%;
+  padding: 9px 13px;
+  border-radius: 14px 14px 4px 14px;
+  background: var(--atlas-surface-2);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.app-msg--user small {
+  display: block;
+  color: var(--atlas-text-3);
+  font-size: 12px;
+}
+.app-msg--ai {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.app-msg--ai .atlas-md {
+  font-size: 14.5px;
+}
+.app-step {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  font-size: 13.5px;
+  color: var(--atlas-text-2);
+  animation: app-rise 0.3s var(--atlas-ease);
+}
+.app-step::before {
+  content: '';
+  flex: none;
+  width: 7px;
+  height: 7px;
+  margin: 0 3px;
+  border-radius: 50%;
+  background: var(--atlas-c4);
+}
+.app-step[data-state='run']::before {
+  background: var(--atlas-accent);
+  animation: app-pulse 1s ease-in-out infinite;
+}
+.app-step[data-state='bad']::before {
+  background: var(--atlas-c1);
+}
+@keyframes app-pulse {
+  50% {
+    opacity: 0.3;
+    scale: 0.7;
+  }
+}
+.app-thinking {
+  font-size: 13.5px;
+  color: transparent;
+  background: linear-gradient(90deg, var(--atlas-text-3) 35%, var(--atlas-text) 50%, var(--atlas-text-3) 65%) 0 0 / 250% 100%;
+  background-clip: text;
+  -webkit-background-clip: text;
+  animation: app-shine 1.8s linear infinite;
+}
+@keyframes app-shine {
+  from {
+    background-position: 100% 0;
+  }
+  to {
+    background-position: -25% 0;
+  }
+}
+.app-revert {
+  align-self: flex-start;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 30px;
+  padding: 0 10px 0 8px;
+  border: 1px solid var(--atlas-line-strong);
+  border-radius: 8px;
+  background: none;
+  color: var(--atlas-text-2);
+  font: 500 13px var(--atlas-font);
+  cursor: pointer;
+}
+.app-revert svg {
+  width: 16px;
+  height: 16px;
+}
+.app-chat-foot {
+  padding: 0 12px max(12px, env(safe-area-inset-bottom));
+}
+.app-chat-ideas {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 6px;
+  padding: 0 2px 12px;
+}
+.app-chat-ideas button,
+.app-chips button {
+  padding: 7px 12px;
+  border: 1px solid var(--atlas-line-strong);
+  border-radius: 999px;
+  background: none;
+  color: var(--atlas-text-2);
+  font: 13.5px/1.35 var(--atlas-font);
+  text-align: left;
+  cursor: pointer;
+  transition:
+    border-color 0.15s,
+    color 0.15s;
+}
+@media (hover: hover) {
+  .app-chat-ideas button:hover {
+    border-color: var(--atlas-accent);
+    color: var(--atlas-text);
+  }
+}
+.app-chat-box {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 10px 8px 8px 12px;
+  border: 1px solid var(--atlas-line-strong);
+  border-radius: 16px;
+  background: var(--atlas-bg);
+  transition:
+    border-color 0.15s,
+    box-shadow 0.15s;
+}
+.app-chat-box:focus-within {
+  border-color: var(--atlas-accent);
+  box-shadow: 0 0 0 3px var(--atlas-accent-soft);
+}
+.app-chat-box textarea {
+  width: 100%;
+  box-sizing: border-box;
+  padding: 0;
+  border: 0;
+  outline: none;
+  resize: none;
+  background: none;
+  color: var(--atlas-text);
+  font: 16px/1.5 var(--atlas-font);
+}
+.app-chat-box textarea::placeholder {
+  color: var(--atlas-text-3);
+}
+.app-chat-row {
+  display: flex;
+  align-items: center;
+  margin-left: -6px;
+}
+.app-chat-row > span {
+  flex: 1;
+}
+.app-chat-send {
+  display: grid;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  border: 0;
+  border-radius: 50%;
+  background: var(--atlas-accent);
+  color: var(--app-on-accent, #fff);
+  cursor: pointer;
+  transition: opacity 0.15s;
+}
+.app-chat-send svg {
+  width: 19px;
+  height: 19px;
+}
+.app-chat-send:disabled {
+  opacity: 0.35;
+  cursor: default;
+}
+.app-chat-picked {
+  align-self: flex-start;
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding: 0 2px 0 9px;
+  border-radius: 7px;
+  background: var(--atlas-accent-soft);
+  color: var(--atlas-accent);
+  font-size: 13px;
+}
+.app-chat-picked button {
+  display: grid;
+  padding: 5px;
+  border: 0;
+  background: none;
+  color: inherit;
+  cursor: pointer;
+}
+.app-chat-picked svg {
+  width: 13px;
+  height: 13px;
+}
+.app-ai {
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+}
+.app-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.app-chips button[data-active] {
+  border-color: var(--atlas-accent);
+  background: var(--atlas-accent-soft);
+  color: var(--atlas-text);
+}
+.app-good {
+  color: var(--atlas-c4) !important;
+}
+/* 어두운 화면의 강조색은 밝아서, 그 위의 글자는 어둡게 씁니다. */
+.atlas-root[data-theme='dark'] {
+  --app-on-accent: #14141a;
+}
+@media (max-width: 899px) {
+  .app-chat {
+    width: 330px;
+  }
+}
+@media (max-width: 640px) {
+  /* 휴대폰에서는 아래에 붙여, 위에서 지도가 바뀌는 모습을 함께 봅니다. */
+  .app {
+    flex-direction: column;
+  }
+  .app-stage {
+    min-height: 0;
+  }
+  .app-chat {
+    width: 100%;
+    height: 56%;
+    border: 0;
+    border-radius: 18px 18px 0 0;
+    box-shadow: var(--atlas-shadow-lift);
+    animation: app-up 0.32s var(--atlas-ease);
+  }
+  .app-chat-ideas button:nth-child(n + 3) {
+    display: none;
+  }
+  .app[data-chat] :is(.atlas-dock, .atlas-corner--bottom-right) {
+    display: none;
+  }
+}
+@keyframes app-up {
+  from {
+    transform: translateY(100%);
+  }
+}
+
+/* 공유받은 지도 */
+.app-shared-bar {
+  position: absolute;
+  top: max(12px, env(safe-area-inset-top));
+  left: 12px;
+  right: 12px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  pointer-events: none;
+}
+.app-shared-bar > * {
+  pointer-events: auto;
+}
+.app-shared-bar strong {
+  flex: 0 1 auto;
+  min-width: 0;
+  margin-right: auto;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 17px;
+}
+.app-shared-open {
+  position: absolute;
+  left: 12px;
+  bottom: 12px;
+  padding: 8px 12px;
+  border-radius: 10px;
+  background: var(--atlas-surface);
+  border: 1px solid var(--atlas-line);
+  color: var(--atlas-text-2);
+  font-size: 13px;
+  text-decoration: none;
+}
+
+/* 내보내기 */
+.app-sheet[data-wide] {
+  width: min(620px, 100%);
+}
+.app-preview {
+  flex: none;
+  height: min(320px, 38vh);
+  display: grid;
+  place-items: center;
+  overflow: hidden;
+  border-radius: 12px;
+  border: 1px solid var(--atlas-line);
+  background: var(--atlas-surface-2);
+  color: var(--atlas-text-3);
+}
+.app-preview > div {
+  width: 100%;
+  height: 100%;
+  min-height: 0;
+  display: grid;
+  place-items: center;
+}
+.app-preview > div[hidden] {
+  display: none;
+}
+.app-preview canvas {
+  max-width: 100%;
+  max-height: min(320px, 38vh);
+  animation: atlas-fade 0.25s;
+}
+.app-preview[data-clear] {
+  background: repeating-conic-gradient(var(--atlas-surface-2) 0 25%, var(--atlas-surface) 0 50%) 0 0 / 18px 18px;
+}
+.app-preview--text {
+  display: block;
+  margin: 0;
+  padding: 14px;
+  overflow: auto;
+  font: 12.5px/1.6 var(--atlas-mono);
+  color: var(--atlas-text-2);
+  white-space: pre-wrap;
+  user-select: text;
+}
+.app-options {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+  gap: 8px;
 }
 
 /* 시트 */
@@ -279,7 +839,7 @@ body {
   background: var(--atlas-surface);
   color: var(--atlas-text);
   box-shadow: var(--atlas-shadow-lift);
-  animation: atlas-pop 0.16s ease-out;
+  animation: atlas-pop 0.24s var(--atlas-ease);
 }
 @media (max-width: 640px) {
   .app-sheet-back {
@@ -375,7 +935,7 @@ body {
   border: 0;
   border-radius: 10px;
   background: var(--atlas-accent);
-  color: #fff;
+  color: var(--app-on-accent, #fff);
   font: 600 15px var(--atlas-font);
   cursor: pointer;
   text-decoration: none;
@@ -488,7 +1048,7 @@ body {
   font-size: 14px;
   line-height: 1.5;
   box-shadow: var(--atlas-shadow-lift);
-  animation: atlas-pop 0.16s ease-out;
+  animation: atlas-pop 0.24s var(--atlas-ease);
 }
 @media (max-width: 640px) {
   .app-title {
@@ -565,7 +1125,7 @@ body {
   background: var(--atlas-surface);
   color: var(--atlas-text);
   box-shadow: var(--atlas-shadow-lift);
-  animation: atlas-pop 0.16s ease-out;
+  animation: atlas-pop 0.24s var(--atlas-ease);
 }
 .app-update-text {
   flex: 1;

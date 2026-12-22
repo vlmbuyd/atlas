@@ -79,6 +79,8 @@ fn menu(app: &AppHandle) -> tauri::Result<Menu<Wry>> {
         .item(&item(app, "save-as", "다른 이름으로 저장…", Some("CmdOrCtrl+Shift+S"))?)
         .item(&item(app, "reveal", reveal, None)?)
         .item(&sep()?)
+        .item(&item(app, "export", "이미지로 내보내기…", Some("CmdOrCtrl+Shift+E"))?)
+        .item(&item(app, "share", "링크로 공유…", None)?)
         .item(&item(app, "publish", "블로그로 보내기…", Some("CmdOrCtrl+Shift+B"))?);
     if !cfg!(target_os = "macos") {
         file = file
@@ -97,7 +99,11 @@ fn menu(app: &AppHandle) -> tauri::Result<Menu<Wry>> {
         .item(&PredefinedMenuItem::paste(app, Some("붙여 넣기"))?)
         .item(&PredefinedMenuItem::select_all(app, Some("모두 고르기"))?)
         .build()?;
-    let view = SubmenuBuilder::new(app, "보기").item(&PredefinedMenuItem::fullscreen(app, Some("전체 화면"))?).build()?;
+    let view = SubmenuBuilder::new(app, "보기")
+        .item(&item(app, "side", "지도 목록", Some("CmdOrCtrl+\\"))?)
+        .item(&item(app, "ai", "AI와 함께 만들기", Some("CmdOrCtrl+J"))?)
+        .item(&sep()?)
+        .item(&PredefinedMenuItem::fullscreen(app, Some("전체 화면"))?).build()?;
     let window = SubmenuBuilder::new(app, "윈도우")
         .item(&PredefinedMenuItem::minimize(app, Some("최소화"))?)
         .item(&PredefinedMenuItem::maximize(app, Some("확대/축소"))?)

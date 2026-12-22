@@ -1,6 +1,8 @@
 /* 편집기 화면. 뷰어의 styles.css 위에 얹어 씁니다. */
 
 .atlas-editor {
+  /* 옆에 다른 패널이 붙으면 화면은 넓어도 편집기는 좁아서, 편집기 폭을 기준으로 배치합니다. */
+  container: atlas-editor / inline-size;
   cursor: default;
   -webkit-tap-highlight-color: transparent;
 }
@@ -935,7 +937,19 @@ textarea.atlas-editing {
 }
 
 /* 좁은 화면 */
-@media (max-width: 640px) {
+@container atlas-editor (max-width: 1060px) {
+  .atlas-dock {
+    left: 12px;
+    transform: none;
+    align-items: flex-start;
+  }
+}
+@container atlas-editor (max-width: 850px) {
+  .atlas-corner--bottom-right {
+    bottom: calc(max(14px, env(safe-area-inset-bottom)) + 60px);
+  }
+}
+@container atlas-editor (max-width: 640px) {
   .atlas-hide-narrow {
     display: none !important;
   }
@@ -961,7 +975,7 @@ textarea.atlas-editing {
     min-width: 46px;
   }
   .atlas-corner--left {
-    max-width: calc(100% - 170px);
+    max-width: calc(100% - 226px);
   }
   .atlas-help dl > div {
     grid-template-columns: 1fr;

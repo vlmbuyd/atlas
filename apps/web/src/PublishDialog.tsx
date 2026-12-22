@@ -5,7 +5,7 @@ import { BLOG, PublishError, blogText, checkForBlog, getToken, listSeries, mapUr
 
 type Remote = { state: 'idle' | 'checking' | 'new' | 'same' | 'changed' | 'error'; message?: string };
 type Saved = { id?: string; series?: string; title?: string; note?: string };
-const savedKey = (name: string) => `atlas:blog:${name}`;
+export const savedKey = (name: string) => `atlas:blog:${name}`;
 const readSaved = (name: string): Saved => {
   try {
     const old = JSON.parse(localStorage.getItem('atlas:slugs') ?? '{}')[name];
@@ -18,9 +18,10 @@ const readSaved = (name: string): Saved => {
 /** 지도를 블로그의 어느 노트, 어느 자리에 붙일지 고르고 한 커밋으로 올립니다. */
 export function PublishDialog({ name, doc, theme, onClose, onSettings }: { name: string; doc: CanvasData; theme: string; onClose: () => void; onSettings: () => void }) {
   const saved = useMemo(() => readSaved(name), [name]);
-  const [slug, setSlug] = useState(saved.id ?? slugify(name));
+  const page = name.slice(name.lastIndexOf('/') + 1);
+  const [slug, setSlug] = useState(saved.id ?? slugify(page));
   const [seriesId, setSeriesId] = useState(saved.series ?? '');
-  const [title, setTitle] = useState(saved.title ?? name);
+  const [title, setTitle] = useState(saved.title ?? page);
   const [note, setNote] = useState(saved.note ?? '');
   const [place, setPlace] = useState('end');
   const [series, setSeries] = useState<Series[]>();
@@ -58,22 +59,23 @@ export function PublishDialog({ name, doc, theme, onClose, onSettings }: { name:
     if (!picked) return [];
     const list = picked.maps.map((m) => (m.id === slug ? { ...m, title, mine: true } : { ...m, mine: false }));
     if (already) return list;
-    const mine = { id: slug, title: title || name, mine: true };
+    const mine = { id: slug, title: title || page, mine: true };
     if ('at' in placeValue && placeValue.at === 'start') return [mine, ...list];
     if ('after' in placeValue) {
       const i = list.findIndex((m) => m.id === placeValue.after);
       return [...list.slice(0, i + 1), mine, ...list.slice(i + 1)];
     }
     return [...list, mine];
-  }, [picked, slug, title, name, already, place]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [picked, slug, title, page, already, place]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const send = async () => {
     setSending(true);
     setFail(undefined);
     try {
       const fresh = remote.state === 'new';
-      const label = title.trim() || name;
-      const msg = `${fresh ? '개념 지도 추가' : '개념 지도 고치기'}: ${label}`;
+      const label = title.trim() || page;
+      // 블로그 저장소의 커밋 메시지는 영어로만 씁니다.
+      const msg = `${fresh ? 'Add' : 'Update'} concept map: ${slug}`;
       const res = await publish({ id: slug, text, series: picked ? { id: picked.id, entry: { id: slug, title: label, note: note.trim() || undefined }, place: placeValue } : undefined }, msg);
       localStorage.setItem(savedKey(name), JSON.stringify({ id: slug, series: seriesId || undefined, title: label, note: note.trim() || undefined } satisfies Saved));
       setDone({ ...res, series: picked });

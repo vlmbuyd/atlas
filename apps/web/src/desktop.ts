@@ -38,11 +38,11 @@ export function dropRecent(path: string) {
   return next;
 }
 
-/** 처음 켰을 때 지도를 두는 폴더: 문서/atlas */
+/** 처음 켰을 때 지도를 두는 폴더: 문서/atlas. 문서 폴더를 모르는 컴퓨터에서는 홈 폴더를 씁니다. */
 export async function defaultFolder() {
-  const { documentDir } = await import('@tauri-apps/api/path');
+  const { documentDir, homeDir } = await import('@tauri-apps/api/path');
   const fs = await import('@tauri-apps/plugin-fs');
-  const dir = joinPath(await documentDir(), 'atlas');
+  const dir = joinPath(await documentDir().catch(homeDir), 'atlas');
   if (!(await fs.exists(dir))) await fs.mkdir(dir, { recursive: true });
   return dir;
 }

@@ -227,11 +227,37 @@ export function placeNode(doc: CanvasData, node: CanvasNode, opts: { parent?: st
   const placed = { ...node, x: opts.at?.x ?? spot.x, y: opts.at?.y ?? spot.y } as CanvasNode;
   const edges = [...doc.edges];
   if (parent) {
-    const [fromSide, toSide] = bestSides(parent, placed);
+    // 옆으로 비켜난 카드는 위아래로 멀어도 옆면끼리 잇습니다. 형제 카드의 선이 한 줄기에서 갈라져 보입니다.
+    const [fromSide, toSide]: [Side, Side] = placed.x >= parent.x + parent.width ? ['right', 'left'] : placed.x + placed.width <= parent.x ? ['left', 'right'] : bestSides(parent, placed);
     const edge = { id: newId(), fromNode: parent.id, fromSide, toNode: placed.id, toSide, ...(opts.label ? { label: opts.label } : {}), ...(placed.color ? { color: placed.color } : {}) } as CanvasEdge;
     edges.push(styleEdge(edge, opts.line ?? {}));
   }
   return { ...doc, nodes: [...doc.nodes, placed], edges };
+}
+
+const hits = (a: CanvasNode, b: CanvasNode) => a.x < b.x + b.width + 20 && b.x < a.x + a.width + 20 && a.y < b.y + b.height + 20 && b.y < a.y + a.height + 20;
+
+/** 방금 만든 카드들만 가지런히 놓습니다. 원래 있던 카드는 움직이지 않고, 겹치게 되면 새 카드를 아래로 옮깁니다. */
+export function tidyNew(doc: CanvasData, made: readonly string[]): CanvasData {
+  const fresh = new Set(made);
+  const parentOf = new Map(doc.edges.filter((e) => fresh.has(e.toNode)).map((e) => [e.toNode, e.fromNode]));
+  let next = doc;
+  for (const root of made.filter((id) => !fresh.has(parentOf.get(id) ?? ''))) {
+    const tree = new Set([root]);
+    for (const id of made) if (tree.has(parentOf.get(id) ?? '')) tree.add(id);
+    if (tree.size < 2) continue;
+    let laid = layoutTree(next, 'right', [root]);
+    const rest = laid.nodes.filter((n) => !tree.has(n.id) && n.type !== 'group');
+    const mine = laid.nodes.filter((n) => tree.has(n.id));
+    if (rest.some((r) => mine.some((m) => hits(r, m)))) {
+      // 있던 카드에 이은 가지는 떨어뜨리면 선이 길어지므로 만들 때의 자리에 둡니다.
+      if (parentOf.has(root)) continue;
+      const down = Math.max(...rest.map((n) => n.y + n.height)) + 80 - Math.min(...mine.map((n) => n.y));
+      laid = { ...laid, nodes: laid.nodes.map((n) => (tree.has(n.id) ? { ...n, y: snapToGrid(n.y + down) } : n)) };
+    }
+    next = laid;
+  }
+  return next;
 }
 
 const kindOf = (n: CanvasNode) => (n.type !== 'text' ? n.type : isInk(n) ? 'ink' : isPlain(n) ? 'text' : (n.styleAttributes?.shape ?? 'card'));

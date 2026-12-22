@@ -7,6 +7,10 @@ import type { Tool } from './store';
 
 export type Pen = { color?: string; size: number };
 
+const APPLE = typeof navigator !== 'undefined' && /Mac|iPhone|iPad/.test(navigator.platform || navigator.userAgent);
+/** 맥 기호로 적은 단축키를 윈도우와 리눅스에서는 그쪽 이름으로 보여 줍니다. */
+export const keyName = (k: string) => (APPLE ? k : k.replace(/⌥⌘/g, 'Ctrl+Alt+').replace(/⇧⌘/g, 'Ctrl+Shift+').replace(/⌘/g, 'Ctrl+').replace(/⇧/g, 'Shift+').replace(/⌥ ?/g, 'Alt+').replace(/\+ /g, ' '));
+
 export function Btn({
   label,
   onClick,
@@ -29,7 +33,7 @@ export function Btn({
       type="button"
       className={'atlas-btn' + (className ? ' ' + className : '')}
       aria-label={label}
-      title={shortcut ? `${label} (${shortcut})` : label}
+      title={shortcut ? `${label} (${keyName(shortcut)})` : label}
       data-active={active || undefined}
       disabled={disabled}
       onClick={onClick}
@@ -202,7 +206,7 @@ export function ZoomControls(props: { k: number; onZoom: (f: number) => void; on
       <Btn label="축소" shortcut="⌘−" onClick={() => props.onZoom(1 / 1.25)}>
         <Icon.ZoomOut />
       </Btn>
-      <button type="button" className="atlas-btn atlas-zoom-value" title="100%로 (⌘0)" onClick={props.onReset}>
+      <button type="button" className="atlas-btn atlas-zoom-value" title={`100%로 (${keyName('⌘0')})`} onClick={props.onReset}>
         {Math.round(props.k * 100)}%
       </button>
       <Btn label="확대" shortcut="⌘+" onClick={() => props.onZoom(1.25)}>
@@ -330,7 +334,7 @@ export function SearchPalette({ nodes, commands, onPick, onClose }: { nodes: rea
                     <Icon.Spark />
                     <span className="atlas-palette-title">
                       {(n as Command).name}
-                      {(n as Command).hint && <kbd>{(n as Command).hint}</kbd>}
+                      {(n as Command).hint && <kbd>{keyName((n as Command).hint!)}</kbd>}
                     </span>
                   </>
                 ) : (
@@ -366,13 +370,13 @@ const KEYS: [string, string][] = [
   ['⌥⌘C / ⌥⌘V', '꾸밈만 복사 / 붙이기'],
   ['⌥1부터 ⌥6, ⌥0', '색 바꾸기, 색 없애기'],
   ['⌘G / ⇧⌘G', '그룹으로 묶기 / 풀기'],
-  ['⌘C ⌘X ⌘V ⌘D', '복사, 잘라내기, 붙여넣기, 복제'],
+  ['⌘C, ⌘X, ⌘V, ⌘D', '복사, 잘라내기, 붙여넣기, 복제'],
   ['⌘Z / ⇧⌘Z', '실행 취소 / 다시 실행'],
-  ['방향키', '고른 카드 옮기기 (⇧는 크게)'],
+  ['방향키', '고른 카드 옮기기 (Shift는 크게)'],
   ['스페이스 끌기, 휠', '화면 옮기기'],
   ['⌘휠, 핀치', '확대와 축소'],
   ['⇧1 / ⇧2', '전체 보기 / 고른 카드 보기'],
-  ['⌥ 누르고 끌기', '격자와 자석 끄고 옮기기'],
+  ['⌥끌기', '격자와 자석 끄고 옮기기'],
 ];
 
 export function HelpSheet({ onClose }: { onClose: () => void }) {
@@ -388,7 +392,7 @@ export function HelpSheet({ onClose }: { onClose: () => void }) {
         <dl>
           {KEYS.map(([k, v]) => (
             <div key={k}>
-              <dt>{k}</dt>
+              <dt>{keyName(k)}</dt>
               <dd>{v}</dd>
             </div>
           ))}

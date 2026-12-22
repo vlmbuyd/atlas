@@ -126,7 +126,7 @@ function add(dir: string) {
 
   writeFileSync(target, text);
   writeFileSync(sfile, nextMd);
-  commit(dir, [mapPath(id), seriesPath(sid)], `${existed ? '개념 지도 고치기' : '개념 지도 추가'}: ${title}`, has('push'));
+  commit(dir, [mapPath(id), seriesPath(sid)], `${existed ? 'Update' : 'Add'} concept map: ${id}`, has('push'));
 }
 
 function remove(dir: string) {

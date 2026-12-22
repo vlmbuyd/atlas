@@ -1,63 +1,23 @@
-import type { CanvasData } from '@atlas/core';
+import { emptyCanvas, runAgentTool, tidyNew, type CanvasData } from '@atlas/core';
 
-/** 처음 열었을 때 보여 주는 안내 지도 */
-export const SAMPLE: CanvasData = {
-  nodes: [
-    { id: 'g-basics', type: 'group', label: 'atlas 시작하기', x: -60, y: -100, width: 1000, height: 640 },
-    {
-      id: 'welcome',
-      type: 'text',
-      x: 0,
-      y: -20,
-      width: 380,
-      height: 220,
-      color: '5',
-      text: '# 반가워요\n\natlas는 생각을 **카드**와 **연결**로 펼치는 캔버스예요.\n\n- 빈 곳을 두 번 누르면 새 카드\n- 카드를 두 번 누르면 고쳐 쓰기\n- ==마크다운==을 그대로 씁니다',
-    },
-    {
-      id: 'connect',
-      type: 'text',
-      x: 520,
-      y: -20,
-      width: 360,
-      height: 160,
-      text: '## 잇기\n\n카드를 고르면 네 변에 동그라미가 생겨요. 끌어서 다른 카드에 놓으면 연결, 빈 곳에 놓으면 새 카드가 이어집니다.',
-    },
-    {
-      id: 'code',
-      type: 'text',
-      x: 520,
-      y: 220,
-      width: 360,
-      height: 200,
-      color: '6',
-      text: '## 코드도 됩니다\n\n```ts\nconst map = parseCanvas(text);\nmap.nodes.length; // 카드 수\n```',
-    },
-    {
-      id: 'touch',
-      type: 'text',
-      x: 0,
-      y: 260,
-      width: 380,
-      height: 200,
-      color: '4',
-      text: '## 휴대폰과 태블릿\n\n한 손가락으로 화면을 옮기고 두 손가락으로 확대해요. 카드를 길게 누르면 여러 장을 함께 고를 수 있어요.',
-    },
-    {
-      id: 'save',
-      type: 'text',
-      x: 1040,
-      y: 120,
-      width: 320,
-      height: 180,
-      color: '3',
-      text: '## 저장\n\n고칠 때마다 바로 저장돼요. 파일은 Obsidian과 같은 **.canvas** 형식이라 그대로 옮겨 쓸 수 있어요.',
-    },
-  ],
-  edges: [
-    { id: 'e1', fromNode: 'welcome', fromSide: 'right', toNode: 'connect', toSide: 'left', label: '다음' },
-    { id: 'e2', fromNode: 'connect', fromSide: 'bottom', toNode: 'code', toSide: 'top' },
-    { id: 'e3', fromNode: 'welcome', fromSide: 'bottom', toNode: 'touch', toSide: 'top', color: '4' },
-    { id: 'e4', fromNode: 'code', fromSide: 'right', toNode: 'save', toSide: 'left', label: '파일로', fromEnd: 'none', toEnd: 'arrow' },
-  ],
-};
+type Card = { ref: string; text: string; parent?: string; kind?: string; color?: string };
+const CARDS: Card[] = [
+  { ref: 'root', text: '# atlas', kind: 'pill', color: '5' },
+  { ref: 'write', text: '**바로 쓰기**\n빈 곳을 두 번 누르고 그냥 쓰세요.', parent: 'root' },
+  { ref: 'w1', text: '이렇게 손글씨로', parent: 'write', kind: 'text' },
+  { ref: 'w2', text: '**마크다운**도 되고 `코드`도 돼요', parent: 'write' },
+  { ref: 'grow', text: '**뻗어 가기**\nTab을 누르면 옆에 새 카드가 이어져요.', parent: 'root' },
+  { ref: 'g1', text: '점을 끌면 어디든 이어짐', parent: 'grow' },
+  { ref: 'g2', text: '선을 누르면 모양 바꾸기', parent: 'grow' },
+  { ref: 'ai', text: '**AI와 함께**\n별 단추를 누르고 말로 부탁하세요.', parent: 'root' },
+  { ref: 'share', text: '**나누기**\n이미지나 링크 하나로 보내요.', parent: 'root' },
+];
+
+/** 처음 열었을 때 보여 주는 안내 지도. AI가 카드를 놓을 때와 같은 규칙으로 놓습니다. */
+function build(): CanvasData {
+  const { doc, touched } = runAgentTool(emptyCanvas(), 'add_cards', { cards: CARDS });
+  // 화면이 뜨기 전이라 글 높이를 재지 못해서, 짧은 글이 든 카드의 높이만 직접 정합니다.
+  const nodes = doc.nodes.map((n) => (n.type === 'text' && n.text.includes('\n') ? { ...n, width: 300, height: 80 } : n));
+  return tidyNew({ ...doc, nodes }, touched);
+}
+export const SAMPLE = build();

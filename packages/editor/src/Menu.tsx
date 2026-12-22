@@ -1,5 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import type { Point } from '@atlas/core';
+import { keyName } from './Chrome';
 
 /** 메뉴와 ⌘K에서 함께 쓰는 명령 */
 export type Command = { id: string; name: string; hint?: string; run: () => void; danger?: boolean };
@@ -68,7 +69,7 @@ export function ContextMenu({ at, items, onClose }: { at: Point; items: MenuItem
             }}
           >
             <span>{item.name}</span>
-            {item.hint && <kbd>{item.hint}</kbd>}
+            {item.hint && <kbd>{keyName(item.hint)}</kbd>}
           </button>
         ),
       )}

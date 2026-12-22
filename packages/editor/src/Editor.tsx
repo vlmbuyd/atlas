@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import {
   CARD,
+  GRID,
   OPPOSITE,
   align,
   anchor,
@@ -267,6 +268,8 @@ export function Editor(props: EditorProps) {
       root.current?.focus({ preventScroll: true });
       return;
     }
+    // 바로 쓴 글 끝의 빈 줄은 상자만 키우므로 뺍니다.
+    if (n?.type === 'text' && isPlain(n) && /\s$/.test(n.text)) store.amend({ ...store.doc, nodes: store.doc.nodes.map((x) => (x.id === n.id ? { ...n, text: n.text.trimEnd() } : x)) });
     store.set({ editing: undefined });
     root.current?.focus({ preventScroll: true });
     // 글을 그린 뒤 넘치는 만큼 카드를 늘립니다. 같은 실행 취소 단계에 넣으려고 그다음에 닫습니다.
@@ -277,8 +280,8 @@ export function Editor(props: EditorProps) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [store]);
 
-  /** 글이 넘치는 카드를 늘리고, 바로 쓴 글의 상자를 글에 맞춥니다. 실행 취소 단계를 새로 만들지 않습니다. */
-  function grow(ids: readonly string[]) {
+  /** 글이 넘치는 카드를 늘리고, 바로 쓴 글의 상자를 글에 맞춥니다. exact를 주면 남는 카드도 줄입니다. 실행 취소 단계를 새로 만들지 않습니다. */
+  function grow(ids: readonly string[], exact = false) {
     const el = root.current;
     if (!el) return;
     const extra = new Map<string, CanvasNode>();
@@ -291,6 +294,13 @@ export function Editor(props: EditorProps) {
         continue;
       }
       const body = el.querySelector<HTMLElement>(`.atlas-node[data-id="${CSS.escape(id)}"] > .atlas-body`);
+      if (exact && body && !node.styleAttributes?.shape) {
+        body.style.bottom = 'auto';
+        const height = Math.max(GRID * 3, Math.ceil(body.offsetHeight / GRID) * GRID);
+        body.style.bottom = '';
+        if (height !== node.height) extra.set(id, { ...node, height });
+        continue;
+      }
       const over = body ? body.scrollHeight - body.clientHeight : 0;
       if (over > 1) extra.set(id, { ...node, height: Math.ceil(node.height + over) });
     }
@@ -311,6 +321,18 @@ export function Editor(props: EditorProps) {
   }, [s.editing, store]);
 
   const font = prefs.font === 'sans' ? undefined : prefs.font;
+  // 손글씨 글꼴은 처음 쓰는 글자가 나올 때 조각씩 내려받아서, 다 온 뒤에 크기를 한 번 더 맞춥니다.
+  const written = useRef(new Set<string>());
+  if (s.editing?.kind === 'node') written.current.add(s.editing.id);
+  useEffect(() => {
+    const again = () => {
+      const ids = [...written.current].filter((id) => id !== store.state.editing?.id && store.node(id));
+      if (ids.length) grow(ids.filter((id) => isPlain(store.node(id)!)));
+    };
+    document.fonts?.addEventListener?.('loadingdone', again);
+    return () => document.fonts?.removeEventListener?.('loadingdone', again);
+  }, [store]); // eslint-disable-line react-hooks/exhaustive-deps
+
   /** 카드 없이 그 자리에 바로 씁니다. */
   const writeAt = (at: Point) => {
     const base = styleNode({ id: newId(), type: 'text', text: '', x: at.x, y: at.y, width: 0, height: 0 }, { border: 'invisible', font });
@@ -343,7 +365,12 @@ export function Editor(props: EditorProps) {
       : beside
         ? nextSpot(store.visible, beside, side === 'left' || side === 'right' ? 'bottom' : 'right', node)
         : nextSpot(store.visible, from, side, node);
-    if (beside && !at && (side === 'left' || side === 'right')) spot.y = beside.y + beside.height + 30;
+    if (beside && !at && (side === 'left' || side === 'right')) {
+      // 나란한 카드는 부모 쪽 변을 맞추고, 아래에 있는 카드를 지나 빈자리에 놓습니다.
+      spot.x = side === 'right' ? beside.x : beside.x + beside.width - node.width;
+      spot.y = beside.y + beside.height + 30;
+      for (let hit; (hit = store.visible.find((n) => n.type !== 'group' && overlaps({ ...node, ...spot }, n))); ) spot.y = hit.y + hit.height + 30;
+    }
     node = { ...node, x: snapToGrid(spot.x), y: snapToGrid(spot.y) };
     if (from.branchFolded) toggleFold([from.id]);
     store.begin();
@@ -1061,7 +1088,7 @@ export function Editor(props: EditorProps) {
           b = toScreen(store.state.cam, { x: box.x + box.width, y: box.y + box.height });
         // 이미 잘 보이면 화면을 흔들지 않습니다.
         if (ids && a.x > 20 && a.y > 70 && b.x < v.width - 20 && b.y < v.height - 80 && store.state.cam.k > 0.45) return;
-        glide.to(fitBox(box, v, Math.min(110, v.width / 8), 1), 650);
+        glide.to(fitBox(box, v, Math.min(90, v.width / 12), 1), 650);
       },
       apply: async (change, fit) => {
         if (store.state.editing) {
@@ -1073,7 +1100,7 @@ export function Editor(props: EditorProps) {
         if (fit?.length) {
           await nextFrame();
           await nextFrame();
-          grow(fit);
+          grow(fit, true);
         }
       },
     };

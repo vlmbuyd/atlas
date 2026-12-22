@@ -2,9 +2,9 @@ import { useEffect, useState } from 'react';
 import { Btn, Icon } from '@atlas/editor';
 import { getToken, setToken } from './publish';
 
-export type Prefs = { theme: 'system' | 'light' | 'dark'; wheelZoom: boolean };
+export type Prefs = { theme: 'system' | 'light' | 'dark'; wheelZoom: boolean; side: boolean; chat: boolean };
 const KEY = 'atlas:prefs';
-const DEFAULTS: Prefs = { theme: 'system', wheelZoom: false };
+const DEFAULTS: Prefs = { theme: 'system', wheelZoom: false, side: true, chat: false };
 
 export function usePrefs() {
   const [prefs, set] = useState<Prefs>(() => {
@@ -23,10 +23,15 @@ export function usePrefs() {
   return [prefs, update] as const;
 }
 
-export function Sheet({ title, theme, onClose, children }: { title: string; theme: string; onClose: () => void; children: React.ReactNode }) {
+export function Sheet({ title, theme, wide, onClose, children }: { title: string; theme: string; wide?: boolean; onClose: () => void; children: React.ReactNode }) {
+  useEffect(() => {
+    const key = (e: KeyboardEvent) => e.key === 'Escape' && onClose();
+    window.addEventListener('keydown', key);
+    return () => window.removeEventListener('keydown', key);
+  }, [onClose]);
   return (
     <div className="app-sheet-back atlas-root" data-theme={theme} onPointerDown={onClose}>
-      <div className="app-sheet" role="dialog" aria-label={title} onPointerDown={(e) => e.stopPropagation()} onKeyDown={(e) => e.key === 'Escape' && onClose()}>
+      <div className="app-sheet" data-wide={wide || undefined} role="dialog" aria-label={title} onPointerDown={(e) => e.stopPropagation()}>
         <div className="app-sheet-head">
           <strong>{title}</strong>
           <Btn label="닫기" onClick={onClose}>

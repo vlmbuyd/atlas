@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { colorBranches, emptyCanvas, foldedNodes, forSharing, fromOutline, layoutTree, overlaps, packCanvas, parseCanvas, routeEdge, runAgentTool, serializeCanvas, styleNode, toOutline, unpackCanvas, type CanvasData, type CanvasNode, type LayoutMode } from '../src';
+import { colorBranches, emptyCanvas, foldedNodes, forSharing, fromOutline, layoutTree, overlaps, packCanvas, parseCanvas, routeEdge, runAgentTool, serializeCanvas, styleNode, tidyNew, toOutline, unpackCanvas, type CanvasData, type CanvasNode, type LayoutMode } from '../src';
 
 const card = (id: string, x = 0, y = 0, size = { width: 200, height: 60 }): CanvasNode => ({ id, type: 'text', text: id, x, y, ...size });
 const link = (a: string, b: string) => ({ id: `${a}-${b}`, fromNode: a, toNode: b });
@@ -10,6 +10,13 @@ const tree: CanvasData = {
 const at = (doc: CanvasData, id: string) => doc.nodes.find((n) => n.id === id)!;
 
 describe('자동 배치', () => {
+  it('새로 만든 카드만 놓고, 있던 카드는 그대로 두고, 겹치지 않는다', () => {
+    const old = [card('m1', 0, 0), card('m2', 260, 60)];
+    const doc: CanvasData = { nodes: [...old, card('n', 0, -40), card('n1', 10, 0), card('n2', 20, 0)], edges: [link('n', 'n1'), link('n', 'n2')] };
+    const out = tidyNew(doc, ['n', 'n1', 'n2']);
+    expect(out.nodes.slice(0, 2)).toEqual(old);
+    for (const a of out.nodes) for (const b of out.nodes) if (a.id < b.id) expect(overlaps(a, b), `${a.id} ${b.id}`).toBe(false);
+  });
   it.each<LayoutMode>(['mindmap', 'right', 'down', 'radial'])('%s: 카드가 겹치지 않고 뿌리는 제자리에 있다', (mode) => {
     const out = layoutTree(tree, mode, ['root']);
     expect(at(out, 'root')).toMatchObject({ x: 100, y: 100 });
