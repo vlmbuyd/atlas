@@ -146,13 +146,13 @@ export function foldSides(doc: { nodes: readonly CanvasNode[]; edges: readonly C
 /** 이보다 멀어지면 카드의 글자를 감춥니다. */
 export const FAR = 0.3;
 
-type CardProps = { node: CanvasNode; state?: NodeState; editor?: ReactNode; inset?: number; fold?: Fold; onUnfold?: (id: string) => void };
+type CardProps = { node: CanvasNode; nested?: boolean; state?: NodeState; editor?: ReactNode; inset?: number; fold?: Fold; onUnfold?: (id: string) => void };
 
 const sameState = (a: NodeState = {}, b: NodeState = {}) => a.selected === b.selected && a.hovered === b.hovered && a.target === b.target && a.dim === b.dim && a.entering === b.entering && a.leaving === b.leaving;
 const sameCard = (a: CardProps, b: CardProps) =>
-  a.node === b.node && a.inset === b.inset && !a.editor && !b.editor && a.fold?.count === b.fold?.count && a.fold?.side === b.fold?.side && a.onUnfold === b.onUnfold && sameState(a.state, b.state);
+  a.node === b.node && a.nested === b.nested && a.inset === b.inset && !a.editor && !b.editor && a.fold?.count === b.fold?.count && a.fold?.side === b.fold?.side && a.onUnfold === b.onUnfold && sameState(a.state, b.state);
 
-export const NodeCard = memo(function NodeCard({ node, state, editor, inset, fold, onUnfold }: CardProps) {
+export const NodeCard = memo(function NodeCard({ node, state, nested, editor, inset, fold, onUnfold }: CardProps) {
   const media = (node.type === 'link' && isImagePath(node.url)) || (node.type === 'file' && isImagePath(node.file));
   const ink = node.type === 'text' ? node.ink : undefined;
   const plain = isPlain(node);
@@ -162,6 +162,7 @@ export const NodeCard = memo(function NodeCard({ node, state, editor, inset, fol
     <div
       className={'atlas-node atlas-node--' + node.type}
       data-plain={plain || undefined}
+      data-nested={nested || undefined}
       data-ink={ink ? '' : undefined}
       data-shape={shape}
       data-border={!plain && !ink ? look?.border : undefined}
@@ -340,7 +341,11 @@ export const Scene = memo(function Scene(props: SceneProps) {
     return ids;
   }, [spotlight, edges, nodes]);
   const { back, front } = useMemo(() => stackNodes(nodes), [nodes]);
-  const sections = useMemo(() => new Set(nodes.filter((n) => n.type === 'group').map((n) => n.id)), [nodes]);
+  const sections = useMemo(() => {
+    const groups = nodes.filter((n) => n.type === 'group');
+    // 다른 섹션 안에 든 섹션. 멀리서는 바깥 섹션의 이름만 남깁니다.
+    return new Map(groups.map((n) => [n.id, groups.some((g) => g !== n && contains(g, n) && !contains(n, g))]));
+  }, [nodes]);
   const insets = useMemo(() => (props.fitText ? diagramInsets(nodes) : undefined), [nodes, props.fitText]);
   const backRef = useRef<HTMLDivElement>(null);
   const frontRef = useRef<HTMLDivElement>(null);
@@ -351,6 +356,7 @@ export const Scene = memo(function Scene(props: SceneProps) {
       <NodeCard
         key={n.id}
         node={n}
+        nested={sections.get(n.id)}
         inset={insets?.get(n.id)}
         fold={props.folds?.get(n.id)}
         onUnfold={props.onUnfold}
