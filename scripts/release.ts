@@ -21,6 +21,9 @@ const conf = JSON.parse(readFileSync(confPath, 'utf8'));
 if (!conf.plugins?.updater?.pubkey) fail('자동 업데이트 서명 키가 아직 없어요. 먼저 pnpm release:setup 을 한 번 실행해 주세요.');
 if (git('status', '--porcelain')) fail('커밋하지 않은 변경이 있어요. 정리한 뒤 다시 실행해 주세요.');
 
+// 고친 파일이 있으면 rebase가 멈추므로 버전을 적기 전에 최신 main을 받습니다.
+git(...AUTHOR, 'pull', '--rebase', 'origin', 'main');
+
 const files = ['apps/desktop/src-tauri/tauri.conf.json', 'apps/desktop/src-tauri/Cargo.toml', 'package.json', 'apps/web/package.json', 'apps/desktop/package.json'];
 for (const f of files) {
   const p = join(root, f);
@@ -28,7 +31,6 @@ for (const f of files) {
   const next = f.endsWith('.toml') ? s.replace(/^version = ".*?"/m, `version = "${version}"`) : s.replace(/"version": ".*?"/, `"version": "${version}"`);
   writeFileSync(p, next);
 }
-git('pull', '--rebase', 'origin', 'main');
 git('add', ...files);
 git(...AUTHOR, 'commit', '-m', `atlas ${version}`);
 git('tag', `v${version}`);
