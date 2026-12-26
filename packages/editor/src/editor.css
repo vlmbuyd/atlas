@@ -708,6 +708,72 @@ textarea.atlas-editing {
   white-space: nowrap;
 }
 
+/* 찾기 막대 */
+.atlas-find {
+  position: absolute;
+  z-index: 5;
+  top: calc(max(12px, env(safe-area-inset-top)) + 54px);
+  left: 50%;
+  transform: translateX(-50%);
+  width: min(440px, calc(100% - 20px));
+  box-sizing: border-box;
+  padding: 3px;
+  border-radius: 12px;
+  background: var(--atlas-surface);
+  border: 1px solid var(--atlas-line);
+  box-shadow: var(--atlas-shadow-lift);
+  animation: atlas-pop 0.2s var(--atlas-ease);
+}
+.atlas-find > div {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  padding-left: 9px;
+}
+.atlas-find > div > svg {
+  flex: none;
+  width: 18px;
+  height: 18px;
+  color: var(--atlas-text-3);
+}
+.atlas-find input {
+  flex: 1;
+  min-width: 0;
+  height: 36px;
+  padding: 0 6px;
+  border: 0;
+  outline: none;
+  background: none;
+  color: var(--atlas-text);
+  font: 15px var(--atlas-font);
+}
+.atlas-find output {
+  padding: 0 6px;
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+  color: var(--atlas-text-3);
+  white-space: nowrap;
+}
+.atlas-flash {
+  position: absolute;
+  border-radius: 16px;
+  pointer-events: none;
+  animation: atlas-flash 1.1s ease-out forwards;
+}
+@keyframes atlas-flash {
+  0%,
+  55% {
+    box-shadow:
+      0 0 0 calc(4px / var(--atlas-k, 1)) var(--atlas-c3),
+      0 0 0 calc(12px / var(--atlas-k, 1)) color-mix(in srgb, var(--atlas-c3) 30%, transparent);
+  }
+  to {
+    box-shadow:
+      0 0 0 calc(4px / var(--atlas-k, 1)) transparent,
+      0 0 0 calc(20px / var(--atlas-k, 1)) transparent;
+  }
+}
+
 /* 선의 끝점, 펜, AI 손 */
 .atlas-end {
   --s: calc(14px / var(--atlas-k, 1));
@@ -778,7 +844,7 @@ textarea.atlas-editing {
 }
 
 /* 발표 */
-.atlas-editor[data-present] > :is(.atlas-corner, .atlas-dock, .atlas-selbar) {
+.atlas-editor[data-present] > :is(.atlas-corner, .atlas-dock, .atlas-selbar, .atlas-list) {
   display: none;
 }
 .atlas-editor[data-present] {
@@ -1208,6 +1274,9 @@ textarea.atlas-editing {
 @container atlas-editor (max-width: 850px) {
   .atlas-focusing {
     top: calc(max(12px, env(safe-area-inset-top)) + 54px);
+  }
+  .atlas-find ~ .atlas-focusing {
+    top: calc(max(12px, env(safe-area-inset-top)) + 144px);
   }
   .atlas-corner--bottom-right {
     bottom: calc(max(14px, env(safe-area-inset-bottom)) + 60px);

@@ -12,5 +12,6 @@ export * from './style';
 export * from './place';
 export * from './tree';
 export * from './outline';
+export * from './find';
 export * from './share';
 export * from './agent';

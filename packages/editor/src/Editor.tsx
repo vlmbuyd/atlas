@@ -8,12 +8,14 @@ import {
   arrange,
   boundsOf,
   branchOf,
+  canReplace,
   center,
   childrenOf,
   colorBranches,
   contains,
   cssColor,
   distribute,
+  findCards,
   fitBox,
   fontSizeOf,
   fromOutline,
@@ -28,6 +30,7 @@ import {
   overlaps,
   pointIn,
   readingOrder,
+  replaceText,
   routeEdge,
   sideFor,
   sizeForNode,
@@ -57,7 +60,7 @@ import {
 import { AssetsContext, FAR, Glide, Pinch, Scene, Speed, foldSides, gridBackground, inkPath, isImagePath, useSize, useWheel, type Assets } from '@atlas/renderer';
 import { EditorStore, useEditorState, type Tool } from './store';
 import { fromClipboard, imageSize, isUrl, linkNode, textNode, toClipboard } from './actions';
-import { Btn, HelpSheet, Minimap, OutlineDialog, PresentBar, SearchPalette, Swatches, Toolbar, ZoomControls, keyName, type Pen } from './Chrome';
+import { Btn, FindBar, HelpSheet, Minimap, OutlineDialog, PresentBar, SearchPalette, Swatches, Toolbar, ZoomControls, keyName, type Find, type Pen } from './Chrome';
 import { LayoutButtons, SelectionBar, type LineLook, type LinePatch, type ShapeName } from './Panels';
 import { ContextMenu, type Command, type MenuItem } from './Menu';
 import { OutlineView } from './Outline';
@@ -229,17 +232,23 @@ export function Editor(props: EditorProps) {
     if (ids && a.x > 20 && a.y > 70 && b.x < v.width - 20 && b.y < v.height - 80 && store.state.cam.k > 0.45) return;
     glide.to(fitBox(box, v, Math.min(90, v.width / 12), 1), 650);
   }
+  /** 접은 가지 속에 있으면 거기까지 펼칩니다. */
+  const uncover = (n: CanvasNode) => {
+    if (!store.folds.hidden.has(n.id)) return;
+    const over: string[] = [];
+    for (let up = store.tree.up.get(n.id); up; up = store.tree.up.get(up.fromNode)) if (store.node(up.fromNode)?.branchFolded) over.push(up.fromNode);
+    toggleFold(over);
+  };
+  /** 찾은 카드를 잠깐 밝힙니다. */
+  const [flash, setFlash] = useState<{ id: string; n: number }>();
+  const blink = (id: string) => setFlash((f) => ({ id, n: (f?.n ?? 0) + 1 }));
   const focusNode = (n: CanvasNode) => {
-    // 접은 가지 속에 있으면 거기까지 펼칩니다.
-    if (store.folds.hidden.has(n.id)) {
-      const over: string[] = [];
-      for (let up = store.tree.up.get(n.id); up; up = store.tree.up.get(up.fromNode)) if (store.node(up.fromNode)?.branchFolded) over.push(up.fromNode);
-      toggleFold(over);
-    }
+    uncover(n);
     const v = store.state.view;
     const k = Math.min(1.5, Math.max(0.5, Math.min((v.width - 80) / n.width, (v.height - 200) / n.height)));
     animateTo({ k, x: v.width / 2 - (n.x + n.width / 2) * k, y: v.height / 2 - (n.y + n.height / 2) * k });
     store.select([n.id]);
+    blink(n.id);
   };
 
   const fitted = useRef(false);
@@ -953,6 +962,52 @@ export function Editor(props: EditorProps) {
   }
   const addRow = (n?: CanvasNode) => (n && store.tree.up.has(n.id) ? addSibling(n) : addRoot(n));
 
+  // 찾기
+
+  const [find, setFind] = useState<Find & { open: boolean; focus: number }>({ q: '', to: '', replacing: false, open: false, focus: 0 });
+  const matches = useMemo(() => (find.open ? findCards(doc, find.q) : []), [find.open, find.q, doc]);
+  const foundAt = matches.findIndex((n) => sel.has(n.id) && sel.size === 1);
+  const showFound = (n: CanvasNode) => {
+    uncover(n);
+    const v = store.state.view;
+    const k = Math.min(1.5, Math.max(0.6, store.state.cam.k));
+    const c = center(n);
+    animateTo({ k, x: v.width / 2 - c.x * k, y: v.height / 2 - c.y * k });
+    store.select([n.id]);
+    blink(n.id);
+  };
+  const stepFound = (by: 1 | -1) => {
+    if (!matches.length) return;
+    const from = foundAt < 0 ? (by > 0 ? -1 : 0) : foundAt;
+    showFound(matches[(from + by + matches.length) % matches.length]);
+  };
+  // 쓰는 동안에는 첫 카드로 데려가되, 접은 가지는 펼치지 않습니다.
+  useEffect(() => {
+    if (!find.open || !find.focus) return;
+    const t = setTimeout(() => {
+      const first = matches.find((n) => !store.folds.hidden.has(n.id));
+      if (foundAt < 0 && first) showFound(first);
+    }, 200);
+    return () => clearTimeout(t);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [find.q]);
+  const openFind = () => {
+    finishEditing();
+    setFind((f) => ({ ...f, open: true, focus: f.focus + 1 }));
+  };
+  const closeFind = () => {
+    setFind((f) => ({ ...f, open: false }));
+    root.current?.focus({ preventScroll: true });
+  };
+  const replaceFound = (all: boolean) => {
+    const here = matches[foundAt] as CanvasNode | undefined;
+    if (!all && !here) return stepFound(1);
+    const { doc: next, changed } = replaceText(store.doc, new Set(all ? matches.map((n) => n.id) : [here!.id]), find.q, find.to);
+    store.commit(next);
+    requestAnimationFrame(() => grow(changed));
+    if (!all && matches.length > 1) showFound(matches[(foundAt + 1) % matches.length]);
+  };
+
   // 할 수 있는 일들. 메뉴, ⌘K, 단축키가 같은 것을 씁니다.
 
   const nodeIds = () => [...store.state.selectedNodes];
@@ -1148,6 +1203,7 @@ export function Editor(props: EditorProps) {
     { id: 'colors', name: '가지마다 색 입히기', run: paintBranches },
     ...(store.folds.counts.size ? [{ id: 'unfold-all', name: '접은 가지 모두 펼치기', run: unfoldAll }] : []),
     ...(doc.edges.length ? lineCommands : []),
+    { id: 'find', name: '카드의 글 찾아 바꾸기', hint: '⌘F', run: openFind },
     { id: 'outline', name: '목록으로 지도 만들기', run: () => setOverlay('outline') },
     { id: 'fit', name: '전체 보기', hint: '⇧1', run: () => fitTo(store.visible) },
     { id: 'help', name: '단축키 보기', hint: '?', run: () => setOverlay('help') },
@@ -1284,7 +1340,8 @@ export function Editor(props: EditorProps) {
       else if (mod(e) && k.toLowerCase() === 'g') {
         if (e.shiftKey) store.ungroup();
         else store.groupSelection();
-      } else if (mod(e) && (e.code === 'KeyK' || e.code === 'KeyF')) setOverlay('search');
+      } else if (mod(e) && e.code === 'KeyK') setOverlay('search');
+      else if (mod(e) && e.code === 'KeyF') openFind();
       else if (mod(e) && (k === '=' || k === '+')) glide.chase((c) => zoomAt(c, 1.25, { x: st.view.width / 2, y: st.view.height / 2 }));
       else if (mod(e) && k === '-') glide.chase((c) => zoomAt(c, 0.8, { x: st.view.width / 2, y: st.view.height / 2 }));
       else if (mod(e) && k === '0') animateTo(zoomAt(st.cam, 1 / st.cam.k, { x: st.view.width / 2, y: st.view.height / 2 }));
@@ -1294,6 +1351,7 @@ export function Editor(props: EditorProps) {
       else if (e.shiftKey && (e.code === 'Digit2' || k === '@')) fitTo(store.selectedNodeList.length ? store.selectedNodeList : store.visible);
       else if (e.altKey && /^Digit[0-6]$/.test(e.code)) setColor(e.code === 'Digit0' ? undefined : e.code.slice(5));
       else if (k === 'Delete' || k === 'Backspace') store.deleteSelection();
+      else if (k === 'Escape' && find.open) closeFind();
       else if (k === 'Escape' && lit) setFocus(undefined);
       else if (k === 'Escape') {
         store.select();
@@ -1525,6 +1583,9 @@ export function Editor(props: EditorProps) {
                   const a = anchor(portNode, side);
                   return <div key={side} className="atlas-port" data-port={side} data-node={portNode.id} style={{ left: a.x, top: a.y }} />;
                 })}
+              {flash && atShown(flash.id) && (
+                <div key={flash.n} className="atlas-flash" style={{ left: atShown(flash.id)!.x, top: atShown(flash.id)!.y, width: atShown(flash.id)!.width, height: atShown(flash.id)!.height }} onAnimationEnd={() => setFlash(undefined)} />
+              )}
               {folder && !folder.node.branchFolded && (
                 <button
                   type="button"
@@ -1657,6 +1718,19 @@ export function Editor(props: EditorProps) {
             onMinimap={() => setPrefs({ minimap: !prefs.minimap })}
           />
         </div>
+        {find.open && !present && (
+          <FindBar
+            find={find}
+            onChange={(p) => setFind((f) => ({ ...f, ...p, focus: f.focus || 1 }))}
+            at={foundAt}
+            total={matches.length}
+            focus={find.focus}
+            canReplace={foundAt >= 0 && canReplace(matches[foundAt])}
+            onStep={stepFound}
+            onReplace={replaceFound}
+            onClose={closeFind}
+          />
+        )}
         {lit && !present && (
           <div className="atlas-focusing" data-ui>
             <span>가지 하나만 보는 중</span>
@@ -1689,9 +1763,12 @@ export function Editor(props: EditorProps) {
             nodes={doc.nodes}
             commands={[...(props.commands ?? []), ...mapCommands()]}
             onClose={() => setOverlay(undefined)}
-            onPick={(n) => {
+            onPick={(n, q) => {
               setOverlay(undefined);
               focusNode(n);
+              // 같은 글이 있는 카드가 더 있으면 이어서 볼 수 있게 찾기 막대를 남깁니다.
+              const more = findCards(store.doc, q);
+              if (more.length > 1 && more.some((x) => x.id === n.id)) setFind((f) => ({ ...f, q, open: true, focus: 0 }));
             }}
           />
         )}

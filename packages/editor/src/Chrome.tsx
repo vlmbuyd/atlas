@@ -276,7 +276,7 @@ export function Minimap({ nodes, cam, view, onJump }: { nodes: readonly CanvasNo
 }
 
 /** ⌘K로 여는 찾기. 카드와 명령을 함께 찾습니다. */
-export function SearchPalette({ nodes, commands, onPick, onClose }: { nodes: readonly CanvasNode[]; commands: Command[]; onPick: (n: CanvasNode) => void; onClose: () => void }) {
+export function SearchPalette({ nodes, commands, onPick, onClose }: { nodes: readonly CanvasNode[]; commands: Command[]; onPick: (n: CanvasNode, q: string) => void; onClose: () => void }) {
   const [q, setQ] = useState('');
   const [i, setI] = useState(0);
   const results = useMemo(() => {
@@ -295,7 +295,7 @@ export function SearchPalette({ nodes, commands, onPick, onClose }: { nodes: rea
     if ('run' in r && typeof r.run === 'function') {
       onClose();
       r.run();
-    } else onPick(r as CanvasNode);
+    } else onPick(r as CanvasNode, q.trim());
   };
   const listRef = useRef<HTMLUListElement>(null);
   useEffect(() => {
@@ -359,6 +359,80 @@ export function SearchPalette({ nodes, commands, onPick, onClose }: { nodes: rea
   );
 }
 
+export type Find = { q: string; to: string; replacing: boolean };
+
+/** ⌘F로 여는 막대. 찾은 카드를 차례로 보고, 글을 바꿉니다. */
+export function FindBar(props: {
+  find: Find;
+  onChange: (p: Partial<Find>) => void;
+  /** 지금 보는 카드가 몇 번째인지. 없으면 -1 */
+  at: number;
+  total: number;
+  /** 올릴 때마다 찾는 칸에 초점을 줍니다. 0이면 주지 않습니다. */
+  focus: number;
+  canReplace: boolean;
+  onStep: (by: 1 | -1) => void;
+  onReplace: (all: boolean) => void;
+  onClose: () => void;
+}) {
+  const { find, at, total } = props;
+  const input = useRef<HTMLInputElement>(null);
+  useEffect(() => {
+    if (props.focus) input.current?.select();
+  }, [props.focus]);
+  return (
+    <div
+      className="atlas-find"
+      data-ui
+      role="search"
+      onKeyDown={(e) => {
+        // 단추를 누르는 Enter와 스페이스가 캔버스의 단축키로 넘어가지 않게 합니다. 나머지 키는 편집기가 받습니다.
+        if (['Escape', 'Enter', ' '].includes(e.key)) e.stopPropagation();
+        if (e.nativeEvent.isComposing) return;
+        const field = e.target instanceof HTMLInputElement;
+        if (e.key === 'Escape') props.onClose();
+        else if (e.key === 'Enter' && e.target === input.current) props.onStep(e.shiftKey ? -1 : 1);
+        else if (e.key === 'Enter' && field) props.onReplace(false);
+        else if ((e.metaKey || e.ctrlKey) && e.code === 'KeyF') {
+          e.stopPropagation();
+          input.current?.select();
+        } else return;
+        e.preventDefault();
+      }}
+    >
+      <div>
+        <Icon.Search />
+        <input ref={input} aria-label="찾을 글" placeholder="카드에서 찾기" value={find.q} onChange={(e) => props.onChange({ q: e.target.value })} />
+        <output>{find.q.trim() ? (total ? `${Math.max(0, at) + 1} / ${total}` : '없음') : ''}</output>
+        <Btn label="이전" shortcut="⇧Enter" disabled={!total} onClick={() => props.onStep(-1)}>
+          <Icon.Left />
+        </Btn>
+        <Btn label="다음" shortcut="Enter" disabled={!total} onClick={() => props.onStep(1)}>
+          <Icon.Right />
+        </Btn>
+        <Btn label="글 바꾸기" active={find.replacing} onClick={() => props.onChange({ replacing: !find.replacing })}>
+          <Icon.Swap />
+        </Btn>
+        <Btn label="닫기" shortcut="Esc" onClick={props.onClose}>
+          <Icon.Close />
+        </Btn>
+      </div>
+      {find.replacing && (
+        <div>
+          <Icon.Pencil />
+          <input aria-label="바꿀 글" placeholder="바꿀 글" value={find.to} onChange={(e) => props.onChange({ to: e.target.value })} />
+          <Btn label="이 카드에서 바꾸기" disabled={at < 0 || !props.canReplace} onClick={() => props.onReplace(false)}>
+            바꾸기
+          </Btn>
+          <Btn label="찾은 카드 모두에서 바꾸기" disabled={!total} onClick={() => props.onReplace(true)}>
+            모두
+          </Btn>
+        </div>
+      )}
+    </div>
+  );
+}
+
 const KEYS: [string, string][] = [
   ['빈 곳 두 번 누르기, T', '그 자리에 바로 쓰기'],
   ['N', '새 카드'],
@@ -370,6 +444,7 @@ const KEYS: [string, string][] = [
   ['선을 고르고 끝점 끌기', '다른 카드로 다시 잇기'],
   ['오른쪽 버튼', '할 수 있는 일 모두 보기'],
   ['⌘K', '카드와 할 일 찾기'],
+  ['⌘F', '카드의 글을 찾아 차례로 보기, 바꾸기'],
   ['⌥., 카드 옆 −', '가지 접기와 펼치기'],
   ['⌘1 / ⌘2', '캔버스 보기 / 개요 보기'],
   ['개요에서 방향키', '위아래 줄 고르기, 왼쪽은 접기, 오른쪽은 펼치기'],
