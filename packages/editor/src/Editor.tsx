@@ -48,6 +48,7 @@ import {
   type CanvasNode,
   type FontName,
   type Handle,
+  type LayoutGap,
   type LayoutMode,
   type NodeStyle,
   type Point,
@@ -113,8 +114,8 @@ type Gesture =
   | { kind: 'none' };
 
 const PREFS_KEY = 'atlas:editor-prefs';
-type Prefs = { grid: boolean; minimap: boolean; font: FontName | 'sans'; line: LineLook; pen: Pen };
-const DEFAULTS: Prefs = { grid: true, minimap: false, font: 'hand', line: {}, pen: { size: 4 } };
+type Prefs = { grid: boolean; minimap: boolean; font: FontName | 'sans'; line: LineLook; pen: Pen; gap: LayoutGap };
+const DEFAULTS: Prefs = { gap: 'normal', grid: true, minimap: false, font: 'hand', line: {}, pen: { size: 4 } };
 function loadPrefs(): Prefs {
   try {
     return { ...DEFAULTS, ...JSON.parse(localStorage.getItem(PREFS_KEY) ?? '{}') };
@@ -985,7 +986,7 @@ export function Editor(props: EditorProps) {
   function layout(mode: LayoutMode) {
     const ids = nodeIds();
     const some = ids.length > 1 || (ids.length === 1 && hasKids(ids[0]));
-    store.commit(layoutTree(store.doc, mode, some ? ids : undefined));
+    store.commit(layoutTree(store.doc, mode, some ? ids : undefined, prefs.gap));
     if (!some) fitTo(store.visible);
   }
   const paintBranches = () => store.commit(colorBranches(store.doc, one()?.id));
@@ -1638,6 +1639,8 @@ export function Editor(props: EditorProps) {
           onLine={(p) => setPrefs({ line: lookOf(applyLine(prefs.line as CanvasEdge, p)) })}
           onLineEverywhere={() => allLines(prefs.line)}
           onLayout={layout}
+          gap={prefs.gap}
+          setGap={(gap) => setPrefs({ gap })}
           onColorBranches={paintBranches}
           onOutline={() => setOverlay('outline')}
           pen={prefs.pen}

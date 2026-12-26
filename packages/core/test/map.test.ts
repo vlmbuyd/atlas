@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { branchOf, colorBranches, emptyCanvas, foldedNodes, forSharing, fromOutline, layoutTree, linkTree, outlineRows, overlaps, packCanvas, parseCanvas, routeEdge, runAgentTool, serializeCanvas, styleNode, tidyNew, toOutline, unpackCanvas, type CanvasData, type CanvasNode, type LayoutMode } from '../src';
+import { boundsOf, branchOf, colorBranches, emptyCanvas, foldedNodes, forSharing, fromOutline, layoutTree, linkTree, outlineRows, overlaps, packCanvas, parseCanvas, routeEdge, runAgentTool, serializeCanvas, styleNode, tidyNew, toOutline, unpackCanvas, type CanvasData, type CanvasNode, type LayoutMode } from '../src';
 
 const card = (id: string, x = 0, y = 0, size = { width: 200, height: 60 }): CanvasNode => ({ id, type: 'text', text: id, x, y, ...size });
 const link = (a: string, b: string) => ({ id: `${a}-${b}`, fromNode: a, toNode: b });
@@ -22,6 +22,23 @@ describe('자동 배치', () => {
     expect(at(out, 'root')).toMatchObject({ x: 100, y: 100 });
     expect(out.nodes.every((n) => Number.isFinite(n.x) && Number.isFinite(n.y))).toBe(true);
     for (const a of out.nodes) for (const b of out.nodes) if (a.id < b.id) expect(overlaps(a, b), `${a.id} ${b.id}`).toBe(false);
+  });
+  it('간격을 고르면 그만큼 벌어지고, 좁게 해도 겹치지 않는다', () => {
+    for (const mode of ['mindmap', 'right', 'down', 'radial'] as const) {
+      const size = (['tight', 'normal', 'wide'] as const).map((gap) => {
+        const out = layoutTree(tree, mode, ['root'], gap);
+        for (const a of out.nodes) for (const b of out.nodes) if (a.id < b.id) expect(overlaps(a, b), `${mode} ${gap} ${a.id} ${b.id}`).toBe(false);
+        const box = boundsOf(out.nodes)!;
+        return box.width + box.height;
+      });
+      expect(size[0]).toBeLessThan(size[1]);
+      expect(size[1]).toBeLessThan(size[2]);
+    }
+  });
+  it('가지 하나만 정리하면 뿌리로 돌아가는 연결이 있어도 나머지는 그대로다', () => {
+    const out = layoutTree(tree, 'right', ['c']);
+    for (const id of ['root', 'a', 'b', 'd', 'e', 'f']) expect(at(out, id)).toBe(at(tree, id));
+    expect(at(out, 'h').x).toBeGreaterThan(at(out, 'g').x);
   });
   it('뿌리가 여럿이어도 겹치지 않고, 연결 없는 메모는 옮기지 않는다', () => {
     const doc: CanvasData = { nodes: [card('r1'), card('x'), card('y'), card('r2', 0, 10), card('z'), card('memo', 5, 5)], edges: [link('r1', 'x'), link('r1', 'y'), link('r2', 'z')] };

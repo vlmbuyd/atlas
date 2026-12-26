@@ -1,8 +1,8 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { COLOR_NAMES, PRESET_COLORS, boundsOf, cssColor, nodeText, nodeTitle, type Camera, type CanvasNode, type LayoutMode, type Point } from '@atlas/core';
+import { COLOR_NAMES, PRESET_COLORS, boundsOf, cssColor, nodeText, nodeTitle, type Camera, type CanvasNode, type LayoutGap, type LayoutMode, type Point } from '@atlas/core';
 import { Icon } from './icons';
 import type { Command } from './Menu';
-import { LayoutButtons, LineOptions, SHAPES, type LineLook, type LinePatch, type ShapeName } from './Panels';
+import { GapButtons, LayoutButtons, LineOptions, SHAPES, type LineLook, type LinePatch, type ShapeName } from './Panels';
 import type { Tool } from './store';
 
 export type Pen = { color?: string; size: number };
@@ -85,6 +85,8 @@ export function Toolbar(props: {
   onLine: (p: LinePatch) => void;
   onLineEverywhere: () => void;
   onLayout: (m: LayoutMode) => void;
+  gap: LayoutGap;
+  setGap: (g: LayoutGap) => void;
   onColorBranches: () => void;
   onOutline: () => void;
   pen: Pen;
@@ -131,6 +133,7 @@ export function Toolbar(props: {
                 <span>정리</span>
                 <LayoutButtons onPick={(m) => pick(() => props.onLayout(m))()} />
               </div>
+              <GapButtons value={props.gap} onPick={props.setGap} />
               <div className="atlas-options-foot">
                 <button type="button" className="atlas-btn" onClick={pick(props.onColorBranches)}>
                   가지마다 색 입히기

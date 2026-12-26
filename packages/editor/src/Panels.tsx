@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
-import { FONTS, LAYOUTS, cssColor, fontSizeOf, isInk, isPlain, type CanvasEdge, type CanvasNode, type EdgeStyle, type End, type FontName, type LayoutMode, type NodeStyle, type Point } from '@atlas/core';
+import { FONTS, LAYOUTS, LAYOUT_GAPS, cssColor, fontSizeOf, isInk, isPlain, type CanvasEdge, type CanvasNode, type EdgeStyle, type End, type FontName, type LayoutGap, type LayoutMode, type NodeStyle, type Point } from '@atlas/core';
 import { Btn, Swatches } from './Chrome';
 import { Icon } from './icons';
 
@@ -95,6 +95,18 @@ export function LayoutButtons({ onPick }: { onPick: (m: LayoutMode) => void }) {
         </Btn>
       ))}
     </>
+  );
+}
+
+export function GapButtons({ value, onPick }: { value: LayoutGap; onPick: (g: LayoutGap) => void }) {
+  return (
+    <Row name="간격">
+      {LAYOUT_GAPS.map((g) => (
+        <Btn key={g.id} label={`간격 ${g.name}`} active={value === g.id} onClick={() => onPick(g.id)}>
+          {g.name}
+        </Btn>
+      ))}
+    </Row>
   );
 }
 

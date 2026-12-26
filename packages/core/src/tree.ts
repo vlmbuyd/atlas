@@ -114,32 +114,39 @@ function forest(doc: CanvasData, within: Set<string>, first?: string): Branch[] 
   return out;
 }
 
-const GAP = { along: 90, across: 26 };
+/** 가지 사이의 간격. along은 부모와 자식 사이, across는 형제 사이입니다. 가로 자리를 20 격자에 맞추므로 20보다 좁히면 겹칠 수 있습니다. */
+export type LayoutGap = 'tight' | 'normal' | 'wide';
+export const LAYOUT_GAPS: { id: LayoutGap; name: string; along: number; across: number }[] = [
+  { id: 'tight', name: '좁게', along: 60, across: 20 },
+  { id: 'normal', name: '보통', along: 90, across: 26 },
+  { id: 'wide', name: '넓게', along: 140, across: 52 },
+];
+type Gap = { along: number; across: number };
 type Spots = Map<string, { x: number; y: number }>;
 
 /** 한쪽 방향으로 가지를 펼칩니다. cross는 가지가 쌓이는 방향의 크기입니다. */
-function spread(root: Branch, down: boolean, sign: 1 | -1, at: { along: number; cross: number }, spots: Spots, kids = root.kids) {
+function spread(root: Branch, down: boolean, sign: 1 | -1, at: { along: number; cross: number }, spots: Spots, gap: Gap, kids = root.kids) {
   const along = (n: CanvasNode) => (down ? n.height : n.width);
   const cross = (n: CanvasNode) => (down ? n.width : n.height);
   const span = (b: Branch): number => Math.max(cross(b.node), stack(b.kids));
-  const stack = (list: Branch[]) => list.reduce((s, k) => s + span(k), 0) + Math.max(0, list.length - 1) * GAP.across;
+  const stack = (list: Branch[]) => list.reduce((s, k) => s + span(k), 0) + Math.max(0, list.length - 1) * gap.across;
   const place = (list: Branch[], edge: number, middle: number) => {
     let c = middle - stack(list) / 2;
     for (const k of list) {
       const size = span(k);
       const m = c + size / 2;
-      const a = sign > 0 ? edge + GAP.along : edge - GAP.along - along(k.node);
+      const a = sign > 0 ? edge + gap.along : edge - gap.along - along(k.node);
       const b = m - cross(k.node) / 2;
       spots.set(k.node.id, down ? { x: b, y: a } : { x: a, y: b });
       place(k.kids, sign > 0 ? a + along(k.node) : a, m);
-      c += size + GAP.across;
+      c += size + gap.across;
     }
   };
   place(kids, at.along, at.cross);
   return stack(kids);
 }
 
-function radial(root: Branch, spots: Spots) {
+function radial(root: Branch, spots: Spots, gap: Gap) {
   const leaves = (b: Branch): number => (b.kids.length ? b.kids.reduce((s, k) => s + leaves(k), 0) : 1);
   const levels: Branch[][] = [[root]];
   while (levels[levels.length - 1].some((b) => b.kids.length)) levels.push(levels[levels.length - 1].flatMap((b) => b.kids));
@@ -148,9 +155,9 @@ function radial(root: Branch, spots: Spots) {
   for (let i = 1; i < levels.length; i++) {
     // 이웃한 카드가 겹치지 않을 만큼, 그리고 안쪽 고리와 떨어질 만큼 넓힙니다.
     const share = Math.min(...levels[i].map(leaves)) / leaves(root);
-    const needed = Math.max(...levels[i].map(reach)) + GAP.across;
+    const needed = Math.max(...levels[i].map(reach)) + gap.across;
     const around = levels[i].length > 1 ? needed / (2 * Math.sin(Math.min(Math.PI / 2, Math.PI * share))) : 0;
-    radius.push(Math.max(radius[i - 1] + Math.max(...levels[i - 1].map(reach)) / 2 + Math.max(...levels[i].map(reach)) / 2 + 40, around));
+    radius.push(Math.max(radius[i - 1] + Math.max(...levels[i - 1].map(reach)) / 2 + Math.max(...levels[i].map(reach)) / 2 + gap.across + 14, around));
   }
   const cx = root.node.x + root.node.width / 2,
     cy = root.node.y + root.node.height / 2;
@@ -169,8 +176,8 @@ function radial(root: Branch, spots: Spots) {
 }
 
 /** 뿌리의 가지를 순서를 지키며 양쪽으로 나눕니다. 앞쪽 가지가 오른쪽에 갑니다. */
-function halves(kids: Branch[]) {
-  const weight = (b: Branch): number => Math.max(b.node.height, b.kids.reduce((s, k) => s + weight(k) + GAP.across, 0));
+function halves(kids: Branch[], gap: Gap) {
+  const weight = (b: Branch): number => Math.max(b.node.height, b.kids.reduce((s, k) => s + weight(k) + gap.across, 0));
   const total = kids.reduce((s, k) => s + weight(k), 0);
   let sum = 0,
     cut = kids.length,
@@ -187,7 +194,8 @@ function halves(kids: Branch[]) {
  * 연결을 따라 카드를 가지런히 놓습니다. ids를 주면 그 카드들이 속한 가지만 정리하고,
  * 하나만 주면 그 카드를 뿌리로 삼습니다. 뿌리는 제자리에 둡니다. 그룹은 품고 있던 카드에 맞춰 다시 감쌉니다.
  */
-export function layoutTree(doc: CanvasData, mode: LayoutMode, ids?: readonly string[]): CanvasData {
+export function layoutTree(doc: CanvasData, mode: LayoutMode, ids?: readonly string[], spacing: LayoutGap = 'normal'): CanvasData {
+  const gap = LAYOUT_GAPS.find((g) => g.id === spacing) ?? LAYOUT_GAPS[1];
   const movable = doc.nodes.filter((n) => n.type !== 'group' && !isInk(n));
   let within: Set<string>;
   if (ids?.length === 1) within = new Set([ids[0], ...branchOf(linkTree(doc), ids[0])]);
@@ -206,12 +214,12 @@ export function layoutTree(doc: CanvasData, mode: LayoutMode, ids?: readonly str
   for (const tree of trees) {
     const own: Spots = new Map([[tree.node.id, { x: tree.node.x, y: tree.node.y }]]);
     const r = tree.node;
-    if (mode === 'radial') radial(tree, own);
-    else if (mode === 'down') spread(tree, true, 1, { along: r.y + r.height, cross: r.x + r.width / 2 }, own);
+    if (mode === 'radial') radial(tree, own, gap);
+    else if (mode === 'down') spread(tree, true, 1, { along: r.y + r.height, cross: r.x + r.width / 2 }, own, gap);
     else {
-      const [right, left] = mode === 'mindmap' && tree.kids.length > 2 ? halves(tree.kids) : [tree.kids, []];
-      spread(tree, false, 1, { along: r.x + r.width, cross: r.y + r.height / 2 }, own, right);
-      spread(tree, false, -1, { along: r.x, cross: r.y + r.height / 2 }, own, left);
+      const [right, left] = mode === 'mindmap' && tree.kids.length > 2 ? halves(tree.kids, gap) : [tree.kids, []];
+      spread(tree, false, 1, { along: r.x + r.width, cross: r.y + r.height / 2 }, own, gap, right);
+      spread(tree, false, -1, { along: r.x, cross: r.y + r.height / 2 }, own, gap, left);
     }
     // 뿌리가 여럿이면 앞의 나무와 겹치지 않게 아래로 내립니다.
     const boxes = [...own].map(([id, p]) => ({ ...p, width: doc.nodes.find((n) => n.id === id)!.width, height: doc.nodes.find((n) => n.id === id)!.height }));
