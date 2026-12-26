@@ -53,7 +53,7 @@ import {
 import { AssetsContext, FAR, Glide, Pinch, Scene, Speed, foldSides, gridBackground, inkPath, isImagePath, useSize, useWheel, type Assets } from '@atlas/renderer';
 import { EditorStore, useEditorState, type Tool } from './store';
 import { fromClipboard, imageSize, isUrl, linkNode, textNode, toClipboard } from './actions';
-import { Btn, HelpSheet, Minimap, OutlineDialog, PresentBar, SearchPalette, Toolbar, ZoomControls, type Pen } from './Chrome';
+import { Btn, HelpSheet, Minimap, OutlineDialog, PresentBar, SearchPalette, Toolbar, ZoomControls, keyName, type Pen } from './Chrome';
 import { LayoutButtons, SelectionBar, type LineLook, type LinePatch, type ShapeName } from './Panels';
 import { ContextMenu, type Command, type MenuItem } from './Menu';
 import { EdgeLabelEditor, NodeEditor, refit } from './text';
@@ -616,7 +616,7 @@ export function Editor(props: EditorProps) {
       case 'none': {
         if (e.pointerType !== 'mouse') return;
         const t = e.target as HTMLElement;
-        if (t.closest('[data-port],[data-handle]')) return;
+        if (t.closest('[data-port],[data-handle],[data-folder]')) return;
         const id = t.closest<HTMLElement>('[data-id]')?.dataset.id;
         const node = store.node(id);
         const hovered = node && node.type !== 'group' ? node.id : node && t.closest('.atlas-group-label') ? node.id : undefined;
@@ -868,6 +868,11 @@ export function Editor(props: EditorProps) {
       return (branchFolded ? rest : { ...rest, branchFolded: true }) as CanvasNode;
     }, set);
   }
+  const unfoldAll = () =>
+    store.updateNodes((n) => {
+      const { branchFolded: _b, ...rest } = n;
+      return rest as CanvasNode;
+    }, new Set(store.folds.counts.keys()));
   const unfold = useCallback(
     (id: string) =>
       store.updateNodes((n) => {
@@ -1038,6 +1043,7 @@ export function Editor(props: EditorProps) {
     { id: 'layout-down', name: '정리: 아래로', run: () => layout('down') },
     { id: 'layout-radial', name: '정리: 사방으로', run: () => layout('radial') },
     { id: 'colors', name: '가지마다 색 입히기', run: paintBranches },
+    ...(store.folds.counts.size ? [{ id: 'unfold-all', name: '접은 가지 모두 펼치기', run: unfoldAll }] : []),
     ...(doc.edges.length ? lineCommands : []),
     { id: 'outline', name: '목록으로 지도 만들기', run: () => setOverlay('outline') },
     { id: 'fit', name: '전체 보기', hint: '⇧1', run: () => fitTo(store.visible) },
@@ -1066,7 +1072,7 @@ export function Editor(props: EditorProps) {
               { id: 'sibling', name: '나란한 카드 만들기', hint: store.tree.up.has(n.id) ? 'Enter' : '⇧Enter', run: () => addSibling(n) },
             ]
           : []),
-        ...(kids ? [{ id: 'fold', name: n.branchFolded ? '가지 펼치기' : '가지 접기', hint: '⌘.', run: () => toggleFold([n.id]) }] : []),
+        ...(kids ? [{ id: 'fold', name: n.branchFolded ? '가지 펼치기' : '가지 접기', hint: '⌥.', run: () => toggleFold([n.id]) }] : []),
         ...(n?.type === 'text' && fromOutline(n.text) ? [{ id: 'explode', name: '목록을 가지로 펼치기', run: explode }] : []),
         ...(kids || nodes.length > 1 ? [{ id: 'layout', name: '정리', row: <LayoutButtons onPick={layout} /> }] : []),
         ...(kids ? [{ id: 'colors', name: '가지마다 색 입히기', run: paintBranches }] : []),
@@ -1168,7 +1174,7 @@ export function Editor(props: EditorProps) {
       else if (mod(e) && k.toLowerCase() === 'a') store.select(store.visible.map((n) => n.id));
       else if (mod(e) && e.altKey && e.code === 'KeyC') copyLook();
       else if (mod(e) && e.altKey && e.code === 'KeyV') pasteLook();
-      else if (mod(e) && k === '.') toggleFold(nodeIds());
+      else if (e.code === 'Period' && (mod(e) || e.altKey) && !e.shiftKey) toggleFold(nodeIds());
       else if (mod(e) && (k === ']' || k === '[')) reorder(k === ']');
       else if (mod(e) && k.toLowerCase() === 'd') duplicate();
       else if (mod(e) && k.toLowerCase() === 'g') {
@@ -1250,6 +1256,7 @@ export function Editor(props: EditorProps) {
   const busy = gesture.current.kind === 'rewire' || gesture.current.kind === 'move' || gesture.current.kind === 'resize' || !!s.marquee || !!s.wire;
   const atShown = (id?: string) => (id ? shown.find((n) => n.id === id) : undefined);
   const portNode = !s.editing && !present && s.tool === 'select' ? (s.wire ? undefined : (atShown(s.hovered) ?? single)) : undefined;
+  const folder = portNode && !busy && hasKids(portNode.id) ? { node: portNode, side: foldSides(doc, new Map([[portNode.id, 1]])).get(portNode.id)?.side ?? 'right' } : undefined;
   const wired = !busy && !s.editing && s.selectedEdges.size === 1 && !sel.size ? doc.edges.find((e) => s.selectedEdges.has(e.id)) : undefined;
   const wiredPath = useMemo(() => {
     const a = wired && shown.find((n) => n.id === wired.fromNode),
@@ -1405,10 +1412,25 @@ export function Editor(props: EditorProps) {
               )}
               {portNode &&
                 !busy &&
-                SIDES.map((side) => {
+                // 접은 숫자가 있는 쪽은 숫자를 누를 수 있게 비워 둡니다.
+                SIDES.filter((side) => !(portNode.branchFolded && folder?.side === side)).map((side) => {
                   const a = anchor(portNode, side);
                   return <div key={side} className="atlas-port" data-port={side} data-node={portNode.id} style={{ left: a.x, top: a.y }} />;
                 })}
+              {folder && !folder.node.branchFolded && (
+                <button
+                  type="button"
+                  className="atlas-folder"
+                  data-ui
+                  data-folder={folder.side}
+                  aria-label="가지 접기"
+                  title={`가지 접기 (${keyName('⌥.')})`}
+                  style={{ left: anchor(folder.node, folder.side).x, top: anchor(folder.node, folder.side).y }}
+                  onClick={() => toggleFold([folder.node.id])}
+                >
+                  −
+                </button>
+              )}
               {s.marquee && <div className="atlas-marquee" data-section={s.tool === 'section' || undefined} style={{ left: s.marquee.x, top: s.marquee.y, width: s.marquee.width, height: s.marquee.height }} />}
             </div>
           </Scene>

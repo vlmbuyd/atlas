@@ -179,6 +179,39 @@ textarea.atlas-editing {
   inset: -80%;
   border-radius: 50%;
 }
+/* 가지 접기. 연결점 바깥쪽, 가지가 뻗어 나가는 선 위에 둡니다. */
+.atlas-folder {
+  --s: calc(22px / var(--atlas-k, 1));
+  --out: calc(42px / var(--atlas-k, 1));
+  position: absolute;
+  width: var(--s);
+  height: var(--s);
+  margin: calc(var(--s) / -2) 0 0 calc(var(--s) / -2);
+  padding: 0;
+  border-radius: 50%;
+  border: calc(1.5px / var(--atlas-k, 1)) solid var(--atlas-line-strong);
+  background: var(--atlas-surface);
+  color: var(--atlas-text-2);
+  font: 650 calc(14px / var(--atlas-k, 1)) / 1 var(--atlas-font);
+  cursor: pointer;
+  pointer-events: auto;
+}
+.atlas-folder:hover {
+  border-color: var(--atlas-accent);
+  color: var(--atlas-accent);
+}
+.atlas-folder[data-folder='right'] {
+  translate: var(--out) 0;
+}
+.atlas-folder[data-folder='left'] {
+  translate: calc(-1 * var(--out)) 0;
+}
+.atlas-folder[data-folder='bottom'] {
+  translate: 0 var(--out);
+}
+.atlas-folder[data-folder='top'] {
+  translate: 0 calc(-1 * var(--out));
+}
 .atlas-port:hover {
   transform: scale(1.3);
   background: var(--atlas-accent);
@@ -208,6 +241,10 @@ textarea.atlas-editing {
   }
   .atlas-port {
     --s: calc(20px / var(--atlas-k, 1));
+  }
+  .atlas-folder {
+    --s: calc(30px / var(--atlas-k, 1));
+    --out: calc(56px / var(--atlas-k, 1));
   }
   .atlas-port[data-port='top'] {
     translate: 0 calc(-22px / var(--atlas-k, 1));
