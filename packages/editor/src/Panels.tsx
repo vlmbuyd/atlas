@@ -233,7 +233,7 @@ export function SelectionBar(props: {
           </Btn>
         )}
         {props.onEdit && (
-          <Btn label={lines ? '이름표 쓰기' : '고쳐 쓰기'} shortcut="Enter" onClick={props.onEdit}>
+          <Btn label={lines ? '이름표 쓰기' : '고쳐 쓰기'} shortcut={lines ? 'Enter' : '⌘Enter'} onClick={props.onEdit}>
             <Icon.Pencil />
           </Btn>
         )}

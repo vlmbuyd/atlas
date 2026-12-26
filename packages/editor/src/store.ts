@@ -1,10 +1,11 @@
 import { useSyncExternalStore } from 'react';
 import {
   boundsOf,
+  branchOf,
   childrenOf,
-  descendants,
   foldedNodes,
   groupBox,
+  linkTree,
   moveSet,
   newId,
   snapToGrid,
@@ -14,6 +15,7 @@ import {
   type CanvasEdge,
   type CanvasNode,
   type Guides,
+  type LinkTree,
   type Point,
   type Side,
 } from '@atlas/core';
@@ -69,7 +71,7 @@ export class EditorStore {
   /** 새로 긋는 선의 모양 */
   line: Partial<CanvasEdge> = {};
   private frame = 0;
-  private folded?: { doc: CanvasData; value: ReturnType<typeof foldedNodes>; nodes: CanvasNode[] };
+  private folded?: { doc: CanvasData; value: ReturnType<typeof foldedNodes>; nodes: CanvasNode[]; tree: LinkTree };
 
   constructor(doc: CanvasData) {
     this.state = {
@@ -103,8 +105,9 @@ export class EditorStore {
   private fold() {
     const doc = this.state.doc;
     if (this.folded?.doc !== doc) {
-      const value = foldedNodes(doc);
-      this.folded = { doc, value, nodes: value.hidden.size ? doc.nodes.filter((n) => !value.hidden.has(n.id)) : doc.nodes };
+      const tree = linkTree(doc);
+      const value = foldedNodes(doc, tree);
+      this.folded = { doc, tree, value, nodes: value.hidden.size ? doc.nodes.filter((n) => !value.hidden.has(n.id)) : doc.nodes };
     }
     return this.folded;
   }
@@ -114,6 +117,10 @@ export class EditorStore {
   }
   get folds() {
     return this.fold().value;
+  }
+  /** 연결을 부모와 자식으로 읽은 것 */
+  get tree() {
+    return this.fold().tree;
   }
 
   // 움직임. 문서는 바로 바꾸고 화면만 뒤따라옵니다.
@@ -264,10 +271,9 @@ export class EditorStore {
   }
   /** 함께 옮겨야 하는 카드. 그룹 안의 카드와 접어 둔 가지까지 들어갑니다. */
   carry(ids: Iterable<string> = this.state.selectedNodes) {
-    const doc = this.state.doc;
     const out = new Set(ids);
-    if (this.folds.hidden.size) for (const id of [...out]) if (this.node(id)?.branchFolded) for (const d of descendants(doc, id)) if (this.folds.hidden.has(d)) out.add(d);
-    return moveSet(doc.nodes, out);
+    if (this.folds.hidden.size) for (const id of [...out]) if (this.node(id)?.branchFolded) for (const d of branchOf(this.tree, id)) out.add(d);
+    return moveSet(this.state.doc.nodes, out);
   }
   get selectedNodeList() {
     return this.state.doc.nodes.filter((n) => this.state.selectedNodes.has(n.id));
@@ -305,12 +311,14 @@ export class EditorStore {
     );
   }
 
-  addEdge(edge: Omit<CanvasEdge, 'id'>) {
+  /** after를 주면 그 연결 바로 다음에 넣습니다. 연결 순서가 형제 카드의 순서입니다. */
+  addEdge(edge: Omit<CanvasEdge, 'id'>, after?: string) {
     const doc = this.state.doc;
     const exists = doc.edges.find((e) => e.fromNode === edge.fromNode && e.toNode === edge.toNode && e.fromSide === edge.fromSide && e.toSide === edge.toSide);
     if (exists) return exists.id;
     const full = { id: newId(), ...this.line, ...edge } as CanvasEdge;
-    this.commit({ ...doc, edges: [...doc.edges, full] });
+    const at = after ? doc.edges.findIndex((e) => e.id === after) + 1 : 0;
+    this.commit({ ...doc, edges: at ? [...doc.edges.slice(0, at), full, ...doc.edges.slice(at)] : [...doc.edges, full] });
     return full.id;
   }
 

@@ -1,7 +1,7 @@
 import { boundsOf, contains } from './geometry';
 import { snapToGrid } from './layout';
 import { isInk } from './style';
-import type { Box, CanvasData, CanvasNode, Side } from './types';
+import type { Box, CanvasData, CanvasEdge, CanvasNode, Side } from './types';
 
 export type LayoutMode = 'mindmap' | 'right' | 'down' | 'radial';
 export const LAYOUTS: { id: LayoutMode; name: string }[] = [
@@ -33,18 +33,53 @@ export function descendants(doc: CanvasData, id: string, kids = childrenMap(doc)
   return seen;
 }
 
+/**
+ * 연결을 부모와 자식으로 읽습니다. 처음 연결된 쪽이 부모이고, 부모가 이미 있거나 돌아가는 연결은 참조로 남깁니다.
+ * 그래서 연결이 어떻게 얽혀 있어도 카드마다 자리가 하나뿐인 나무가 됩니다.
+ */
+export type LinkTree = { up: Map<string, CanvasEdge>; down: Map<string, { edge: CanvasEdge; ref: boolean }[]> };
+export function linkTree(doc: CanvasData): LinkTree {
+  const up: LinkTree['up'] = new Map();
+  const down: LinkTree['down'] = new Map();
+  const above = (id: string, of: string) => {
+    for (let at: string | undefined = of; at; at = up.get(at)?.fromNode) if (at === id) return true;
+    return false;
+  };
+  for (const edge of doc.edges) {
+    const { fromNode: from, toNode: to } = edge;
+    const list = down.get(from) ?? [];
+    if (from === to || list.some((l) => l.edge.toNode === to)) continue;
+    const ref = up.has(to) || above(to, from);
+    if (!ref) up.set(to, edge);
+    down.set(from, [...list, { edge, ref }]);
+  }
+  return { up, down };
+}
+
+/** 이 카드 아래로 이어진 카드. 참조로만 이어진 카드와 자신은 뺍니다. */
+export function branchOf(tree: LinkTree, id: string): Set<string> {
+  const out = new Set<string>();
+  const queue = [id];
+  while (queue.length)
+    for (const { edge, ref } of tree.down.get(queue.shift()!) ?? []) {
+      if (ref) continue;
+      out.add(edge.toNode);
+      queue.push(edge.toNode);
+    }
+  return out;
+}
+
 /** 접어 둔 가지에 들어 있어 보이지 않는 카드. 접은 카드마다 숨은 수도 함께 돌려줍니다. */
-export function foldedNodes(doc: CanvasData): { hidden: Set<string>; counts: Map<string, number> } {
+export function foldedNodes(doc: CanvasData, tree?: LinkTree): { hidden: Set<string>; counts: Map<string, number> } {
   const hidden = new Set<string>();
   const counts = new Map<string, number>();
   const folded = doc.nodes.filter((n) => n.branchFolded);
   if (!folded.length) return { hidden, counts };
-  const kids = childrenMap(doc);
+  const links = tree ?? linkTree(doc);
   for (const n of folded) {
-    const inside = descendants(doc, n.id, kids);
+    const inside = branchOf(links, n.id);
     counts.set(n.id, inside.size);
-    // 서로를 가리키는 두 카드를 모두 접어도 둘 다 사라지지는 않게, 먼저 접은 쪽은 남깁니다.
-    if (!hidden.has(n.id)) for (const id of inside) hidden.add(id);
+    for (const id of inside) hidden.add(id);
   }
   return { hidden, counts };
 }
@@ -155,7 +190,7 @@ function halves(kids: Branch[]) {
 export function layoutTree(doc: CanvasData, mode: LayoutMode, ids?: readonly string[]): CanvasData {
   const movable = doc.nodes.filter((n) => n.type !== 'group' && !isInk(n));
   let within: Set<string>;
-  if (ids?.length === 1) within = new Set([ids[0], ...descendants(doc, ids[0])]);
+  if (ids?.length === 1) within = new Set([ids[0], ...branchOf(linkTree(doc), ids[0])]);
   else if (ids?.length) within = new Set(ids);
   else {
     // 연결이 하나도 없는 글과 그림은 메모로 보고 그대로 둡니다.

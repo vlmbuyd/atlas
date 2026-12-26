@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { colorBranches, emptyCanvas, foldedNodes, forSharing, fromOutline, layoutTree, overlaps, packCanvas, parseCanvas, routeEdge, runAgentTool, serializeCanvas, styleNode, tidyNew, toOutline, unpackCanvas, type CanvasData, type CanvasNode, type LayoutMode } from '../src';
+import { branchOf, colorBranches, emptyCanvas, foldedNodes, forSharing, fromOutline, layoutTree, linkTree, overlaps, packCanvas, parseCanvas, routeEdge, runAgentTool, serializeCanvas, styleNode, tidyNew, toOutline, unpackCanvas, type CanvasData, type CanvasNode, type LayoutMode } from '../src';
 
 const card = (id: string, x = 0, y = 0, size = { width: 200, height: 60 }): CanvasNode => ({ id, type: 'text', text: id, x, y, ...size });
 const link = (a: string, b: string) => ({ id: `${a}-${b}`, fromNode: a, toNode: b });
@@ -50,6 +50,25 @@ describe('가지 접기', () => {
     const { hidden, counts } = foldedNodes(doc);
     expect([...hidden].sort()).toEqual(['d', 'e']);
     expect(counts.get('a')).toBe(2);
+  });
+  it('뿌리로 돌아가는 연결이 있는 가지를 접어도 뿌리는 숨지 않는다', () => {
+    const doc = { ...tree, nodes: tree.nodes.map((n) => (n.id === 'g' ? { ...n, branchFolded: true } : n)) };
+    expect([...foldedNodes(doc).hidden]).toEqual(['h']);
+  });
+});
+
+describe('부모와 자식', () => {
+  it('처음 연결된 쪽이 부모이고, 나머지 연결과 돌아가는 연결은 참조가 된다', () => {
+    const { up, down } = linkTree({ ...tree, edges: [...tree.edges, link('b', 'd'), link('a', 'a')] });
+    expect(up.get('d')?.fromNode).toBe('a');
+    expect(up.has('root')).toBe(false);
+    expect(down.get('b')?.map((l) => [l.edge.toNode, l.ref])).toEqual([['f', false], ['d', true]]);
+    expect(down.get('h')?.map((l) => l.ref)).toEqual([true]);
+  });
+  it('서로만 가리키는 카드에서도 끝난다', () => {
+    const t = linkTree({ nodes: [card('x'), card('y')], edges: [link('x', 'y'), link('y', 'x')] });
+    expect([...branchOf(t, 'x')]).toEqual(['y']);
+    expect([...branchOf(t, 'y')]).toEqual([]);
   });
 });
 

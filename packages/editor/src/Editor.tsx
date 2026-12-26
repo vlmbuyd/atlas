@@ -11,7 +11,6 @@ import {
   colorBranches,
   contains,
   cssColor,
-  descendants,
   distribute,
   fitBox,
   fontSizeOf,
@@ -211,7 +210,8 @@ export function Editor(props: EditorProps) {
   const focusNode = (n: CanvasNode) => {
     // 접은 가지 속에 있으면 거기까지 펼칩니다.
     if (store.folds.hidden.has(n.id)) {
-      const over = store.doc.nodes.filter((x) => x.branchFolded && descendants(store.doc, x.id).has(n.id)).map((x) => x.id);
+      const over: string[] = [];
+      for (let up = store.tree.up.get(n.id); up; up = store.tree.up.get(up.fromNode)) if (store.node(up.fromNode)?.branchFolded) over.push(up.fromNode);
       toggleFold(over);
     }
     const v = store.state.view;
@@ -253,9 +253,13 @@ export function Editor(props: EditorProps) {
 
   // 카드 만들기와 고치기
 
+  /** 지금 쓰는 새 카드가 어느 카드에서 나왔는지 */
+  const origin = useRef<string | undefined>(undefined);
   const finishEditing = useCallback(() => {
     const editing = store.state.editing;
     if (!editing) return;
+    const back = origin.current;
+    origin.current = undefined;
     const n = editing.kind === 'node' ? store.node(editing.id) : undefined;
     const empty = n && ((n.type === 'text' && !n.ink && !n.text.trim()) || (n.type === 'link' && !n.url.trim()));
     if (empty && (editing.fresh || isPlain(n))) {
@@ -263,7 +267,8 @@ export function Editor(props: EditorProps) {
       if (editing.fresh) {
         store.set({ editing: undefined });
         store.cancel();
-        store.select();
+        // 만들려던 카드가 나온 카드로 돌아가서, 바로 이어서 쓸 수 있게 합니다.
+        store.select(back && store.node(back) ? [back] : []);
       } else {
         store.deleteSelection();
         store.end();
@@ -356,6 +361,7 @@ export function Editor(props: EditorProps) {
 
   /** 이어진 카드를 만들고 바로 쓰게 합니다. */
   const addLinked = (from: CanvasNode, side: Side, at?: Point, beside?: CanvasNode) => {
+    origin.current = (beside ?? from).id;
     // 가지 안에서는 같은 색과 모양을 이어 갑니다.
     const inBranch = store.doc.edges.some((e) => e.toNode === from.id);
     const model = beside ?? from;
@@ -378,7 +384,7 @@ export function Editor(props: EditorProps) {
     if (from.branchFolded) toggleFold([from.id]);
     store.begin();
     store.addNode(node, { edit: true });
-    store.addEdge({ fromNode: from.id, fromSide: side, toNode: node.id, toSide: OPPOSITE[side], ...(color ? { color } : {}) });
+    store.addEdge({ fromNode: from.id, fromSide: side, toNode: node.id, toSide: OPPOSITE[side], ...(color ? { color } : {}) }, beside && store.tree.up.get(beside.id)?.id);
     const v = store.state.view;
     const p = toScreen(store.state.cam, center(node));
     if (p.x < 60 || p.y < 100 || p.x > v.width - 60 || p.y > v.height - 140) {
@@ -389,7 +395,7 @@ export function Editor(props: EditorProps) {
   };
   const addChild = (from: CanvasNode, side?: Side) => addLinked(from, side ?? sideFor(store.doc, from));
   const addSibling = (node: CanvasNode) => {
-    const up = store.doc.edges.find((e) => e.toNode === node.id);
+    const up = store.tree.up.get(node.id);
     const parent = store.node(up?.fromNode);
     if (!parent) return addChild(node);
     addLinked(parent, up!.fromSide ?? sideFor(store.doc, node), undefined, node);
@@ -850,9 +856,12 @@ export function Editor(props: EditorProps) {
 
   const nodeIds = () => [...store.state.selectedNodes];
   const one = () => (store.state.selectedNodes.size === 1 ? store.node(nodeIds()[0]) : undefined);
+  /** 아래로 이어진 카드가 있는지. 참조로만 이어진 카드는 세지 않습니다. */
+  function hasKids(id: string) {
+    return !!store.tree.down.get(id)?.some((l) => !l.ref);
+  }
   function toggleFold(ids: string[]) {
-    const kids = new Set(store.doc.edges.map((e) => e.fromNode));
-    const set = new Set(ids.filter((id) => kids.has(id)));
+    const set = new Set(ids.filter(hasKids));
     if (!set.size) return;
     store.updateNodes((n) => {
       const { branchFolded, ...rest } = n;
@@ -869,9 +878,8 @@ export function Editor(props: EditorProps) {
   );
   /** 가지를 정리합니다. 카드를 골랐으면 그 가지만, 아니면 지도 전체를 다시 놓습니다. */
   function layout(mode: LayoutMode) {
-    const picked = nodeIds();
-    const ids = picked.length === 1 ? [picked[0], ...descendants(store.doc, picked[0])] : picked;
-    const some = ids.length > 1;
+    const ids = nodeIds();
+    const some = ids.length > 1 || (ids.length === 1 && hasKids(ids[0]));
     store.commit(layoutTree(store.doc, mode, some ? ids : undefined));
     if (!some) fitTo(store.visible);
   }
@@ -1048,14 +1056,14 @@ export function Editor(props: EditorProps) {
     ];
     if (nodes.length) {
       const n = nodes.length === 1 ? nodes[0] : undefined;
-      const kids = n && store.doc.edges.some((e) => e.fromNode === n.id);
+      const kids = n && hasKids(n.id);
       const card = n && n.type !== 'group' && !isInk(n);
       return [
-        ...(n && n.type !== 'file' && !isInk(n) ? [{ id: 'edit', name: '고쳐 쓰기', hint: 'Enter', run: () => startEditing('node', n.id) }] : []),
+        ...(n && n.type !== 'file' && !isInk(n) ? [{ id: 'edit', name: '고쳐 쓰기', hint: '⌘Enter', run: () => startEditing('node', n.id) }] : []),
         ...(card
           ? [
               { id: 'child', name: '이어진 카드 만들기', hint: 'Tab', run: () => addChild(n) },
-              { id: 'sibling', name: '나란한 카드 만들기', hint: '⇧Enter', run: () => addSibling(n) },
+              { id: 'sibling', name: '나란한 카드 만들기', hint: store.tree.up.has(n.id) ? 'Enter' : '⇧Enter', run: () => addSibling(n) },
             ]
           : []),
         ...(kids ? [{ id: 'fold', name: n.branchFolded ? '가지 펼치기' : '가지 접기', hint: '⌘.', run: () => toggleFold([n.id]) }] : []),
@@ -1170,6 +1178,7 @@ export function Editor(props: EditorProps) {
       else if (mod(e) && (k === '=' || k === '+')) glide.chase((c) => zoomAt(c, 1.25, { x: st.view.width / 2, y: st.view.height / 2 }));
       else if (mod(e) && k === '-') glide.chase((c) => zoomAt(c, 0.8, { x: st.view.width / 2, y: st.view.height / 2 }));
       else if (mod(e) && k === '0') animateTo(zoomAt(st.cam, 1 / st.cam.k, { x: st.view.width / 2, y: st.view.height / 2 }));
+      else if (mod(e) && k === 'Enter' && only) startEditing('node', only.id);
       else if (mod(e)) return;
       else if (e.shiftKey && (e.code === 'Digit1' || k === '!')) fitTo(store.visible);
       else if (e.shiftKey && (e.code === 'Digit2' || k === '@')) fitTo(store.selectedNodeList.length ? store.selectedNodeList : store.visible);
@@ -1178,7 +1187,7 @@ export function Editor(props: EditorProps) {
       else if (k === 'Escape') {
         store.select();
         store.set({ tool: 'select' });
-      } else if (k === 'Enter' && e.shiftKey && only) addSibling(only);
+      } else if (k === 'Enter' && only && (e.shiftKey || (only.type !== 'group' && store.tree.up.has(only.id)))) addSibling(only);
       else if (k === 'Enter' || k === 'F2') {
         if (only) startEditing('node', only.id);
         else if (st.selectedEdges.size === 1) startEditing('edge', [...st.selectedEdges][0]);
