@@ -18,7 +18,7 @@
 </p>
 
 <p align="center">
-  <img src="docs/demo.gif" alt="빈 곳에 바로 글을 쓰고, 가지를 뻗고, 한 번에 정리하는 모습" width="860" />
+  <img src="docs/demo.gif" alt="가지를 뻗어 새 카드를 쓰고, 카드를 끌어 옮기는 모습" width="860" />
 </p>
 
 ## 할 수 있는 일
