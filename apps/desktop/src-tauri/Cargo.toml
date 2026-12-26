@@ -1,6 +1,6 @@
 [package]
 name = "atlas"
-version = "0.3.0"
+version = "0.4.0"
 description = "개념 지도 캔버스"
 edition = "2021"
 
