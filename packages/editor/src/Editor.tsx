@@ -61,7 +61,7 @@ import { AssetsContext, FAR, Glide, Pinch, Scene, Speed, foldSides, gridBackgrou
 import { EditorStore, useEditorState, type Tool } from './store';
 import { fromClipboard, imageSize, isUrl, linkNode, textNode, toClipboard } from './actions';
 import { Btn, FindBar, HelpSheet, Minimap, OutlineDialog, PresentBar, SearchPalette, Swatches, Toolbar, ZoomControls, keyName, type Find, type Pen } from './Chrome';
-import { LayoutButtons, SelectionBar, type LineLook, type LinePatch, type ShapeName } from './Panels';
+import { Inspector, LayoutButtons, SelectionBar, type LineLook, type LinePatch, type ShapeName } from './Panels';
 import { ContextMenu, type Command, type MenuItem } from './Menu';
 import { OutlineView } from './Outline';
 import { EdgeLabelEditor, NodeEditor, refit } from './text';
@@ -117,8 +117,8 @@ type Gesture =
   | { kind: 'none' };
 
 const PREFS_KEY = 'atlas:editor-prefs';
-type Prefs = { grid: boolean; minimap: boolean; font: FontName | 'sans'; line: LineLook; pen: Pen; gap: LayoutGap };
-const DEFAULTS: Prefs = { gap: 'normal', grid: true, minimap: false, font: 'hand', line: {}, pen: { size: 4 } };
+type Prefs = { grid: boolean; minimap: boolean; font: FontName | 'sans'; line: LineLook; pen: Pen; gap: LayoutGap; panel: boolean };
+const DEFAULTS: Prefs = { gap: 'normal', panel: false, grid: true, minimap: false, font: 'hand', line: {}, pen: { size: 4 } };
 function loadPrefs(): Prefs {
   try {
     return { ...DEFAULTS, ...JSON.parse(localStorage.getItem(PREFS_KEY) ?? '{}') };
@@ -1203,6 +1203,7 @@ export function Editor(props: EditorProps) {
     { id: 'colors', name: '가지마다 색 입히기', run: paintBranches },
     ...(store.folds.counts.size ? [{ id: 'unfold-all', name: '접은 가지 모두 펼치기', run: unfoldAll }] : []),
     ...(doc.edges.length ? lineCommands : []),
+    { id: 'panel', name: prefs.panel ? '속성 닫기' : '속성 열기', hint: 'I', run: () => setPrefs({ panel: !prefs.panel }) },
     { id: 'find', name: '카드의 글 찾아 바꾸기', hint: '⌘F', run: openFind },
     { id: 'outline', name: '목록으로 지도 만들기', run: () => setOverlay('outline') },
     { id: 'fit', name: '전체 보기', hint: '⇧1', run: () => fitTo(store.visible) },
@@ -1369,6 +1370,7 @@ export function Editor(props: EditorProps) {
         const d = 80;
         glide.chase((c) => ({ ...c, x: c.x + (k === 'ArrowLeft' ? d : k === 'ArrowRight' ? -d : 0), y: c.y + (k === 'ArrowUp' ? d : k === 'ArrowDown' ? -d : 0) }));
       } else if (e.code === 'KeyV') store.set({ tool: 'select' });
+      else if (e.code === 'KeyI') setPrefs({ panel: !prefs.panel });
       else if (e.code === 'KeyF') focusBranch(lit ? [] : undefined);
       else if (e.code === 'KeyH') store.set({ tool: 'hand' });
       else if (e.code === 'KeyN') addShapeCenter('card');
@@ -1669,6 +1671,21 @@ export function Editor(props: EditorProps) {
                   ? () => startEditing('edge', selEdges[0].id)
                   : undefined
             }
+            panel={prefs.panel}
+            onPanel={() => setPrefs({ panel: !prefs.panel })}
+            onMore={(at) => setMenu({ at, items: menuFor(store.viewCenter()) })}
+          />
+        )}
+
+        {prefs.panel && (
+          <Inspector
+            nodes={selectedList}
+            edges={selEdges}
+            tidy={selectedList.length > 1 || (!!single && hasKids(single.id))}
+            gap={prefs.gap}
+            onGap={(gap) => setPrefs({ gap })}
+            onLayout={layout}
+            onColor={setColor}
             onAlign={(m) => store.commit({ ...store.doc, nodes: align(store.doc.nodes, [...store.state.selectedNodes], m) })}
             onDistribute={(axis) => store.commit({ ...store.doc, nodes: distribute(store.doc.nodes, [...store.state.selectedNodes], axis) })}
             onArrange={(axis) => store.commit({ ...store.doc, nodes: arrange(store.doc.nodes, [...store.state.selectedNodes], axis) })}
@@ -1678,7 +1695,7 @@ export function Editor(props: EditorProps) {
             onSwap={swapEnds}
             onShape={setShape}
             onText={setText}
-            onMore={(at) => setMenu({ at, items: menuFor(store.viewCenter()) })}
+            onClose={() => setPrefs({ panel: false })}
           />
         )}
 

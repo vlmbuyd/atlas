@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import { FONTS, LAYOUTS, LAYOUT_GAPS, cssColor, fontSizeOf, isInk, isPlain, type CanvasEdge, type CanvasNode, type EdgeStyle, type End, type FontName, type LayoutGap, type LayoutMode, type NodeStyle, type Point } from '@atlas/core';
 import { Btn, Swatches } from './Chrome';
 import { Icon } from './icons';
@@ -111,9 +111,7 @@ export function GapButtons({ value, onPick }: { value: LayoutGap; onPick: (g: La
 }
 
 type AlignMode = 'left' | 'center' | 'right' | 'top' | 'middle' | 'bottom';
-type Panel = 'color' | 'align' | 'line' | 'text' | 'shape';
-
-/** 고른 것 위에 뜨는 막대 */
+/** 고른 것 위에 뜨는 막대. 자주 쓰는 것만 두고, 자세한 꾸밈은 속성 패널에 있습니다. */
 export function SelectionBar(props: {
   at: Point;
   below: boolean;
@@ -122,128 +120,30 @@ export function SelectionBar(props: {
   onColor: (c?: string) => void;
   onDelete: () => void;
   onEdit?: () => void;
-  onAlign: (m: AlignMode) => void;
-  onDistribute: (axis: 'x' | 'y') => void;
-  onArrange: (axis: 'x' | 'y') => void;
-  onLine: (p: LinePatch) => void;
-  onLineEverywhere: () => void;
-  onLineDefault: () => void;
-  onSwap: () => void;
-  onShape: (s: ShapeName) => void;
-  onText: (patch: Partial<NodeStyle>) => void;
+  panel: boolean;
+  onPanel: () => void;
   onMore: (at: Point) => void;
 }) {
-  const [panel, setPanel] = useState<Panel>();
-  const { nodes, edges } = props;
-  const items = [...nodes, ...edges];
+  const [open, setOpen] = useState(false);
+  const items = [...props.nodes, ...props.edges];
   const key = items.map((i) => i.id).join();
-  const color = items.length && items.every((i) => i.color === items[0].color) ? items[0].color : undefined;
-  const lines = !nodes.length && edges.length > 0;
-  const texts = nodes.filter((n) => n.type === 'text' && !isInk(n));
-  const first = texts[0];
-  const toggle = (p: Panel) => setPanel(panel === p ? undefined : p);
-  useEffect(() => setPanel(undefined), [key]);
-  // 판이 화면 밖으로 나가면 반대쪽으로 엽니다.
-  const pop = useRef<HTMLDivElement>(null);
-  const [flip, setFlip] = useState(false);
-  useLayoutEffect(() => {
-    const el = pop.current;
-    const room = el?.closest('.atlas-root')?.getBoundingClientRect();
-    if (!el || !room) return setFlip(false);
-    const need = el.offsetHeight + 70;
-    const above = props.at.y,
-      below = room.height - props.at.y;
-    setFlip(props.below ? below < need && above > need : above < need && below > need - 60);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [panel, key, props.below]);
-  const shape = first && SHAPES.find((s) => s.id === shapeOf(first));
+  const color = colorOf(items);
+  const lines = !props.nodes.length;
+  useEffect(() => setOpen(false), [key]);
   return (
     <div className="atlas-selbar" data-ui data-below={props.below || undefined} style={{ left: props.at.x, top: props.at.y }} onPointerDown={(e) => e.stopPropagation()}>
-      {panel && (
-        <div className="atlas-popover" ref={pop} key={panel} data-side={props.below !== flip ? 'bottom' : 'top'}>
-          {panel === 'color' && <Swatches value={color} onPick={props.onColor} />}
-          {panel === 'line' && edges[0] && (
-            <LineOptions look={edges[0]} onChange={props.onLine}>
-              <div className="atlas-options-foot">
-                <button type="button" className="atlas-btn" onClick={props.onSwap}>
-                  <Icon.Swap />
-                  방향 바꾸기
-                </button>
-                <button type="button" className="atlas-btn" onClick={props.onLineEverywhere}>
-                  모든 선에 적용
-                </button>
-                <button type="button" className="atlas-btn" onClick={props.onLineDefault}>
-                  새 선도 이렇게
-                </button>
-              </div>
-            </LineOptions>
-          )}
-          {panel === 'shape' && first && SHAPES.map((s) => (
-            <Btn key={s.id} label={s.name} active={shapeOf(first) === s.id} onClick={() => props.onShape(s.id)}>
-              {s.icon}
-            </Btn>
-          ))}
-          {panel === 'text' && first && <TextOptions node={first} onChange={props.onText} />}
-          {panel === 'align' && (
-            <div className="atlas-popover-grid">
-              <Btn label="왼쪽 맞춤" onClick={() => props.onAlign('left')}>
-                <Icon.AlignLeft />
-              </Btn>
-              <Btn label="가로 가운데 맞춤" onClick={() => props.onAlign('center')}>
-                <Icon.AlignCenter />
-              </Btn>
-              <Btn label="오른쪽 맞춤" onClick={() => props.onAlign('right')}>
-                <Icon.AlignRight />
-              </Btn>
-              <Btn label="가로로 한 줄" onClick={() => props.onArrange('x')}>
-                <Icon.Row />
-              </Btn>
-              <Btn label="위 맞춤" onClick={() => props.onAlign('top')}>
-                <Icon.AlignTop />
-              </Btn>
-              <Btn label="세로 가운데 맞춤" onClick={() => props.onAlign('middle')}>
-                <Icon.AlignMiddle />
-              </Btn>
-              <Btn label="아래 맞춤" onClick={() => props.onAlign('bottom')}>
-                <Icon.AlignBottom />
-              </Btn>
-              <Btn label="세로로 한 줄" onClick={() => props.onArrange('y')}>
-                <Icon.Column />
-              </Btn>
-              <Btn label="가로 간격 같게" disabled={nodes.length < 3} onClick={() => props.onDistribute('x')}>
-                <Icon.SpreadX />
-              </Btn>
-              <Btn label="세로 간격 같게" disabled={nodes.length < 3} onClick={() => props.onDistribute('y')}>
-                <Icon.SpreadY />
-              </Btn>
-            </div>
-          )}
+      {open && (
+        <div className="atlas-popover" data-side={props.below ? 'bottom' : 'top'}>
+          <Swatches value={color} onPick={props.onColor} />
         </div>
       )}
       <div className="atlas-selbar-row">
-        <button type="button" className="atlas-btn" aria-label="색" title="색 (⌥1부터 ⌥6)" data-active={panel === 'color' || undefined} onClick={() => toggle('color')}>
+        <button type="button" className="atlas-btn" aria-label="색" title="색 (⌥1부터 ⌥6)" data-active={open || undefined} onClick={() => setOpen(!open)}>
           <span className="atlas-dot" style={{ background: cssColor(color) ?? 'transparent' }} data-empty={!color || undefined} />
         </button>
-        {lines && (
-          <Btn label="선 모양" active={panel === 'line'} onClick={() => toggle('line')}>
-            <Icon.Curve />
-          </Btn>
-        )}
-        {shape && (
-          <Btn label="모양" active={panel === 'shape'} onClick={() => toggle('shape')}>
-            {shape.icon}
-          </Btn>
-        )}
-        {first && (
-          <Btn label="글꼴과 크기" active={panel === 'text'} onClick={() => toggle('text')}>
-            <span className="atlas-aa">가</span>
-          </Btn>
-        )}
-        {nodes.length > 1 && (
-          <Btn label="정렬" active={panel === 'align'} onClick={() => toggle('align')}>
-            <Icon.AlignLeft />
-          </Btn>
-        )}
+        <Btn label="속성" shortcut="I" active={props.panel} onClick={props.onPanel}>
+          <Icon.Sliders />
+        </Btn>
         {props.onEdit && (
           <Btn label={lines ? '이름표 쓰기' : '고쳐 쓰기'} shortcut={lines ? 'Enter' : '⌘Enter'} onClick={props.onEdit}>
             <Icon.Pencil />
@@ -268,6 +168,140 @@ export function SelectionBar(props: {
     </div>
   );
 }
+const colorOf = (items: { color?: string }[]) => (items.length && items.every((i) => i.color === items[0].color) ? items[0].color : undefined);
+
+/** 오른쪽 속성 패널. 고른 것에 맞는 꾸밈을 한곳에 펼쳐 둡니다. */
+export function Inspector(props: {
+  nodes: CanvasNode[];
+  edges: CanvasEdge[];
+  /** 정리할 가지가 있는지 */
+  tidy: boolean;
+  gap: LayoutGap;
+  onGap: (g: LayoutGap) => void;
+  onLayout: (m: LayoutMode) => void;
+  onColor: (c?: string) => void;
+  onAlign: (m: AlignMode) => void;
+  onDistribute: (axis: 'x' | 'y') => void;
+  onArrange: (axis: 'x' | 'y') => void;
+  onLine: (p: LinePatch) => void;
+  onLineEverywhere: () => void;
+  onLineDefault: () => void;
+  onSwap: () => void;
+  onShape: (s: ShapeName) => void;
+  onText: (patch: Partial<NodeStyle>) => void;
+  onClose: () => void;
+}) {
+  const { nodes, edges } = props;
+  const items = [...nodes, ...edges];
+  const first = nodes.find((n) => n.type === 'text' && !isInk(n));
+  const line = nodes.length ? undefined : edges[0];
+  const name = nodes.length > 1 ? `카드 ${nodes.length}장` : nodes.length ? (nodes[0].type === 'group' ? '섹션' : '카드') : edges.length > 1 ? `연결선 ${edges.length}개` : line ? '연결선' : '속성';
+  return (
+    <aside className="atlas-inspector" data-ui aria-label="속성">
+      <header>
+        <strong>{name}</strong>
+        <Btn label="속성 닫기" shortcut="I" onClick={props.onClose}>
+          <Icon.Close />
+        </Btn>
+      </header>
+      {!items.length && <p>카드나 연결선을 고르면 여기서 모양을 바꿀 수 있어요.</p>}
+      {items.length > 0 && (
+        <Part name="색">
+          <Swatches value={colorOf(items)} onPick={props.onColor} />
+        </Part>
+      )}
+      {first && (
+        <Part name="모양">
+          <div className="atlas-options-row">
+            {SHAPES.map((s) => (
+              <Btn key={s.id} label={s.name} active={shapeOf(first) === s.id} onClick={() => props.onShape(s.id)}>
+                {s.icon}
+              </Btn>
+            ))}
+          </div>
+        </Part>
+      )}
+      {first && (
+        <Part name="글">
+          <TextOptions node={first} onChange={props.onText} />
+        </Part>
+      )}
+      {nodes.length > 1 && (
+        <Part name="정렬">
+          <div className="atlas-popover-grid">
+            <Btn label="왼쪽 맞춤" onClick={() => props.onAlign('left')}>
+              <Icon.AlignLeft />
+            </Btn>
+            <Btn label="가로 가운데 맞춤" onClick={() => props.onAlign('center')}>
+              <Icon.AlignCenter />
+            </Btn>
+            <Btn label="오른쪽 맞춤" onClick={() => props.onAlign('right')}>
+              <Icon.AlignRight />
+            </Btn>
+            <Btn label="가로로 한 줄" onClick={() => props.onArrange('x')}>
+              <Icon.Row />
+            </Btn>
+            <Btn label="가로 간격 같게" disabled={nodes.length < 3} onClick={() => props.onDistribute('x')}>
+              <Icon.SpreadX />
+            </Btn>
+            <Btn label="위 맞춤" onClick={() => props.onAlign('top')}>
+              <Icon.AlignTop />
+            </Btn>
+            <Btn label="세로 가운데 맞춤" onClick={() => props.onAlign('middle')}>
+              <Icon.AlignMiddle />
+            </Btn>
+            <Btn label="아래 맞춤" onClick={() => props.onAlign('bottom')}>
+              <Icon.AlignBottom />
+            </Btn>
+            <Btn label="세로로 한 줄" onClick={() => props.onArrange('y')}>
+              <Icon.Column />
+            </Btn>
+            <Btn label="세로 간격 같게" disabled={nodes.length < 3} onClick={() => props.onDistribute('y')}>
+              <Icon.SpreadY />
+            </Btn>
+          </div>
+        </Part>
+      )}
+      {props.tidy && (
+        <Part name="가지 정리">
+          <div className="atlas-options">
+            <Row name="방향">
+              <LayoutButtons onPick={props.onLayout} />
+            </Row>
+            <GapButtons value={props.gap} onPick={props.onGap} />
+          </div>
+        </Part>
+      )}
+      {line && (
+        <Part name="선">
+          <LineOptions look={line} onChange={props.onLine}>
+            <div className="atlas-options-foot">
+              <button type="button" className="atlas-btn" onClick={props.onSwap}>
+                <Icon.Swap />
+                방향 바꾸기
+              </button>
+              <button type="button" className="atlas-btn" onClick={props.onLineEverywhere}>
+                모든 선에 적용
+              </button>
+              <button type="button" className="atlas-btn" onClick={props.onLineDefault}>
+                새 선도 이렇게
+              </button>
+            </div>
+          </LineOptions>
+        </Part>
+      )}
+    </aside>
+  );
+}
+
+function Part({ name, children }: { name: string; children: ReactNode }) {
+  return (
+    <section>
+      <h3>{name}</h3>
+      {children}
+    </section>
+  );
+}
 
 function TextOptions({ node, onChange }: { node: CanvasNode; onChange: (p: Partial<NodeStyle>) => void }) {
   const s = node.styleAttributes ?? {};
@@ -290,7 +324,9 @@ function TextOptions({ node, onChange }: { node: CanvasNode; onChange: (p: Parti
         <Btn label="크게" onClick={() => onChange({ fontSize: Math.min(300, Math.round(size * 1.2)) })}>
           <Icon.ZoomIn />
         </Btn>
-        <span className="atlas-sep" />
+      </div>
+      <div className="atlas-options-row">
+        <span>맞춤</span>
         <Btn label="왼쪽으로" active={!s.textAlign} onClick={() => onChange({ textAlign: undefined })}>
           <Icon.TextLeft />
         </Btn>

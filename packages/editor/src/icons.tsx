@@ -457,6 +457,11 @@ export const Icon = {
       <path d="M3.5 7a2 2 0 0 1 2-2h4l2 2.5h7a2 2 0 0 1 2 2V17a2 2 0 0 1-2 2h-13a2 2 0 0 1-2-2zM12 10.5v5M9.5 13h5" />
     </svg>
   ),
+  Sliders: (p: P) => (
+    <svg {...base(p)}>
+      <path d="M4 7h9M19 7h1M4 17h1M11 17h9" /><circle cx="16" cy="7" r="2.6" /><circle cx="8" cy="17" r="2.6" />
+    </svg>
+  ),
   List: (p: P) => (
     <svg {...base(p)}>
       <path d="M4 6h16M9 12h11M9 18h11M4.5 12h.01M4.5 18h.01" />
