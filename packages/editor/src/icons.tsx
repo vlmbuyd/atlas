@@ -457,6 +457,11 @@ export const Icon = {
       <path d="M3.5 7a2 2 0 0 1 2-2h4l2 2.5h7a2 2 0 0 1 2 2V17a2 2 0 0 1-2 2h-13a2 2 0 0 1-2-2zM12 10.5v5M9.5 13h5" />
     </svg>
   ),
+  List: (p: P) => (
+    <svg {...base(p)}>
+      <path d="M4 6h16M9 12h11M9 18h11M4.5 12h.01M4.5 18h.01" />
+    </svg>
+  ),
   Panel: (p: P) => (
     <svg {...base(p)}>
       <rect x="3.5" y="4.5" width="17" height="15" rx="3" /><path d="M9.5 4.5v15" />

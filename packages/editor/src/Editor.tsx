@@ -24,6 +24,7 @@ import {
   nearestSide,
   newId,
   nextSpot,
+  outlineRows,
   overlaps,
   pointIn,
   readingOrder,
@@ -58,6 +59,7 @@ import { fromClipboard, imageSize, isUrl, linkNode, textNode, toClipboard } from
 import { Btn, HelpSheet, Minimap, OutlineDialog, PresentBar, SearchPalette, Swatches, Toolbar, ZoomControls, keyName, type Pen } from './Chrome';
 import { LayoutButtons, SelectionBar, type LineLook, type LinePatch, type ShapeName } from './Panels';
 import { ContextMenu, type Command, type MenuItem } from './Menu';
+import { OutlineView } from './Outline';
 import { EdgeLabelEditor, NodeEditor, refit } from './text';
 import { Icon } from './icons';
 
@@ -132,6 +134,8 @@ const SHAPE_SIZE: Record<string, { width: number; height: number }> = { pill: { 
 const isMedia = (n: CanvasNode) => isInk(n) || (n.type === 'file' && isImagePath(n.file)) || (n.type === 'link' && isImagePath(n.url));
 type Look = { color?: string; node?: NodeStyle; edge?: LineLook };
 let copiedLook: Look | undefined;
+/** 마지막으로 본 화면. 다른 지도를 열어도 이어집니다. */
+let lastOutline = false;
 const nextFrame = () => new Promise<void>((r) => requestAnimationFrame(() => r()));
 
 function readDataUrl(file: Blob) {
@@ -164,6 +168,7 @@ export function Editor(props: EditorProps) {
   const [menu, setMenu] = useState<{ at: Point; items: MenuItem[] }>();
   const closeMenu = useCallback(() => setMenu(undefined), []);
   const [present, setPresent] = useState<{ steps: string[]; i: number; back: Camera }>();
+  const [outline, setOutlineState] = useState(lastOutline);
   /** 이 카드들의 가지만 또렷하게 보는 중 */
   const [focus, setFocus] = useState<readonly string[]>();
   const [space, setSpace] = useState(false);
@@ -326,7 +331,9 @@ export function Editor(props: EditorProps) {
         continue;
       }
       const over = body ? body.scrollHeight - body.clientHeight : 0;
-      if (over > 1) extra.set(id, { ...node, height: Math.ceil(node.height + over) });
+      // 낮은 카드(84px까지)는 위아래 여백이 6px씩 좁아서, 그보다 커지면 그만큼 더합니다.
+      const roomier = node.height <= 84 && node.height + over > 84 ? 12 : 0;
+      if (over > 1) extra.set(id, { ...node, height: Math.ceil(node.height + over + roomier) });
     }
     if (extra.size) store.amend({ ...store.doc, nodes: store.doc.nodes.map((n) => extra.get(n.id) ?? n) });
   }
@@ -375,16 +382,26 @@ export function Editor(props: EditorProps) {
     addShape(shape, at);
   };
 
+  /** 이 카드와 같은 모양의 빈 카드 */
+  const blankLike = (model?: CanvasNode, color?: string, fontSize?: number): CanvasNode => {
+    const node: CanvasNode = { id: newId(), type: 'text', text: '', x: 0, y: 0, ...CARD, ...(color ? { color } : {}) };
+    return model && isPlain(model) ? refit(root.current!, styleNode(node, { border: 'invisible', font: model.styleAttributes?.font, fontSize })) : node;
+  };
+  /** 아래로 내려가며 처음 만나는 빈자리의 y */
+  const freeBelow = (box: Box) => {
+    let y = box.y;
+    for (let hit; (hit = store.visible.find((n) => n.type !== 'group' && overlaps({ ...box, y }, n))); ) y = hit.y + hit.height + 30;
+    return y;
+  };
+
   /** 이어진 카드를 만들고 바로 쓰게 합니다. */
   const addLinked = (from: CanvasNode, side: Side, at?: Point, beside?: CanvasNode) => {
     origin.current = (beside ?? from).id;
     // 가지 안에서는 같은 색과 모양을 이어 갑니다.
     const inBranch = store.doc.edges.some((e) => e.toNode === from.id);
     const model = beside ?? from;
-    const plain = isPlain(model);
-    const color = beside ? beside.color : inBranch || plain ? from.color : undefined;
-    let node: CanvasNode = { id: newId(), type: 'text', text: '', x: 0, y: 0, ...CARD, ...(color ? { color } : {}) };
-    if (plain) node = refit(root.current!, styleNode(node, { border: 'invisible', font: model.styleAttributes?.font, fontSize: beside?.styleAttributes?.fontSize }));
+    const color = beside ? beside.color : inBranch || isPlain(model) ? from.color : undefined;
+    let node = blankLike(model, color, beside?.styleAttributes?.fontSize);
     const spot = at
       ? { x: at.x - (side === 'left' ? node.width : side === 'right' ? 0 : node.width / 2), y: at.y - (side === 'top' ? node.height : side === 'bottom' ? 0 : node.height / 2) }
       : beside
@@ -393,8 +410,7 @@ export function Editor(props: EditorProps) {
     if (beside && !at && (side === 'left' || side === 'right')) {
       // 나란한 카드는 부모 쪽 변을 맞추고, 아래에 있는 카드를 지나 빈자리에 놓습니다.
       spot.x = side === 'right' ? beside.x : beside.x + beside.width - node.width;
-      spot.y = beside.y + beside.height + 30;
-      for (let hit; (hit = store.visible.find((n) => n.type !== 'group' && overlaps({ ...node, ...spot }, n))); ) spot.y = hit.y + hit.height + 30;
+      spot.y = freeBelow({ ...node, x: spot.x, y: beside.y + beside.height + 30 });
     }
     node = { ...node, x: snapToGrid(spot.x), y: snapToGrid(spot.y) };
     if (from.branchFolded) toggleFold([from.id]);
@@ -415,6 +431,16 @@ export function Editor(props: EditorProps) {
     const parent = store.node(up?.fromNode);
     if (!parent) return addChild(node);
     addLinked(parent, up!.fromSide ?? sideFor(store.doc, node), undefined, node);
+  };
+  /** 이어진 데 없는 새 카드. 개요에서 맨 바깥 줄을 더할 때 씁니다. */
+  const addRoot = (after?: CanvasNode) => {
+    const ids = after && new Set([after.id, ...branchOf(store.tree, after.id)]);
+    const box = boundsOf(ids ? store.visible.filter((n) => ids.has(n.id)) : store.visible);
+    const node = blankLike(after, undefined, after?.styleAttributes?.fontSize);
+    const x = snapToGrid(after?.x ?? box?.x ?? 0);
+    const y = snapToGrid(freeBelow({ ...node, x, y: box ? box.y + box.height + 60 : 0 }));
+    origin.current = after?.id;
+    store.addNode({ ...node, x, y }, { edit: true });
   };
   const childWhileEditing = () => {
     const id = store.state.editing?.id;
@@ -887,6 +913,45 @@ export function Editor(props: EditorProps) {
     store.insert(nodes, store.doc.edges.filter((e) => ids.has(e.fromNode) && ids.has(e.toNode)), { x: box.x + 40, y: box.y + 40 });
   };
 
+  // 캔버스와 개요
+
+  const rows = useMemo(() => (outline ? outlineRows(doc, store.tree) : []), [outline, doc, store]);
+  const showOutline = (on: boolean) => {
+    if (on === outline) return;
+    finishEditing();
+    setOutlineState((lastOutline = on));
+    store.set({ hovered: undefined, tool: 'select' });
+    const n = one();
+    // 개요에서 고른 카드가 캔버스 밖이나 접은 가지 속에 있으면 찾아갑니다.
+    if (!on && n) store.folds.hidden.has(n.id) ? focusNode(n) : reveal([n.id]);
+  };
+  // 섹션 이름이나 연결 이름처럼 개요에 자리가 없는 것을 쓰게 되면 캔버스로 돌아갑니다.
+  const strayEdit = outline && !!s.editing && !rows.some((r) => !r.ref && r.node.id === s.editing!.id);
+  useEffect(() => {
+    if (strayEdit) setOutlineState((lastOutline = false));
+  }, [strayEdit]);
+  /** 개요에서 다르게 움직이는 키. 캔버스와 같은 키면 'same'을 돌려줍니다. */
+  function rowKey(e: KeyboardEvent): boolean | 'same' {
+    const n = one();
+    const list = rows.filter((r) => !r.ref);
+    const i = n ? list.findIndex((r) => r.node.id === n.id) : -1;
+    const row = list[i] as (typeof list)[number] | undefined;
+    const go = (id?: string) => id && store.select([id]);
+    if (mod(e)) return ['=', '+', '-', '0'].includes(e.key) ? false : 'same';
+    if (e.key === 'ArrowDown') go((list[i + 1] ?? row ?? list[0])?.node.id);
+    else if (e.key === 'ArrowUp') go((list[i < 0 ? list.length - 1 : i - 1] ?? row)?.node.id);
+    else if (e.key === 'ArrowLeft') row?.kids && !row.hidden ? toggleFold([row.node.id]) : go(row?.parent);
+    else if (e.key === 'ArrowRight') row?.hidden ? toggleFold([row.node.id]) : row?.kids && go(list[i + 1]?.node.id);
+    else if (e.key === 'Enter') addRow(n);
+    else if ((e.key === 'Delete' || e.key === 'Backspace') && row) {
+      const next = (list[i - 1] ?? list[i + 1])?.node.id;
+      store.deleteSelection();
+      go(next);
+    } else return e.altKey || e.code === 'KeyF' || ['Tab', 'F2', '?', 'Escape', 'Delete', 'Backspace'].includes(e.key) ? !(e.key === 'Tab' && e.shiftKey) && 'same' : false;
+    return true;
+  }
+  const addRow = (n?: CanvasNode) => (n && store.tree.up.has(n.id) ? addSibling(n) : addRoot(n));
+
   // 할 수 있는 일들. 메뉴, ⌘K, 단축키가 같은 것을 씁니다.
 
   const nodeIds = () => [...store.state.selectedNodes];
@@ -1039,6 +1104,7 @@ export function Editor(props: EditorProps) {
   // 발표
 
   function startPresent() {
+    showOutline(false);
     finishEditing();
     const groups = store.visible.filter((n) => n.type === 'group').sort((a, b) => a.y - b.y || a.x - b.x);
     const steps = groups.length > 1 ? groups.map((g) => g.id) : readingOrder({ ...store.doc, nodes: store.visible }).map((r) => r.node.id);
@@ -1072,6 +1138,7 @@ export function Editor(props: EditorProps) {
     { id: 'lines-straight', name: '모든 선을 직선으로', run: () => store.commit({ ...store.doc, edges: store.doc.edges.map((e) => styleEdge(e, { pathfindingMethod: 'direct' })) }) },
   ];
   const mapCommands = (): Command[] => [
+    outline ? { id: 'canvas', name: '캔버스 보기', hint: '⌘1', run: () => showOutline(false) } : { id: 'list', name: '개요 보기', hint: '⌘2', run: () => showOutline(true) },
     { id: 'present', name: '발표하기', run: startPresent },
     { id: 'layout-mindmap', name: '정리: 마인드맵', run: () => layout('mindmap') },
     { id: 'layout-right', name: '정리: 오른쪽으로', run: () => layout('right') },
@@ -1184,6 +1251,10 @@ export function Editor(props: EditorProps) {
 
   useEffect(() => {
     function onKey(e: KeyboardEvent) {
+      if (mod(e) && !e.shiftKey && !e.altKey && /^Digit[12]$/.test(e.code) && !overlay && !menu && !present && !outside(e.target)) {
+        e.preventDefault();
+        return showOutline(e.code === 'Digit2');
+      }
       if (isTyping(e.target) || overlay || menu || outside(e.target)) return;
       const st = store.state;
       const only = one();
@@ -1195,6 +1266,11 @@ export function Editor(props: EditorProps) {
         else return;
         e.preventDefault();
         return;
+      }
+      if (outline) {
+        const done = rowKey(e);
+        if (done === true) e.preventDefault();
+        if (done !== 'same') return;
       }
       if (mod(e) && k.toLowerCase() === 'z') store[e.shiftKey ? 'redo' : 'undo']();
       else if (mod(e) && k.toLowerCase() === 'y') store.redo();
@@ -1296,7 +1372,7 @@ export function Editor(props: EditorProps) {
   const selEdges = useMemo(() => doc.edges.filter((e) => s.selectedEdges.has(e.id)), [doc.edges, s.selectedEdges]);
 
   let barAt: { at: Point; below: boolean } | undefined;
-  if (!busy && !s.editing && !menu && !present && !s.motion && (selBox || selEdges.length)) {
+  if (!busy && !s.editing && !menu && !present && !outline && !s.motion && (selBox || selEdges.length)) {
     let top: number, bottom: number, mid: number, left: number, right: number;
     if (selBox) {
       const a = toScreen(cam, { x: selBox.x, y: selBox.y });
@@ -1323,7 +1399,7 @@ export function Editor(props: EditorProps) {
     if (visible) barAt = { at: { x: Math.max(150, Math.min(view.width - 150, mid)), y: Math.max(70, y) }, below };
   }
 
-  const editor = (n: CanvasNode) => <NodeEditor key={n.id} node={n} store={store} onDone={finishEditing} onChild={childWhileEditing} />;
+  const editor = (n: CanvasNode) => <NodeEditor key={n.id} node={n} store={store} onDone={finishEditing} onChild={childWhileEditing} row={outline} />;
   const edgeEditor = (ed: CanvasEdge) => <EdgeLabelEditor key={ed.id} edge={ed} store={store} onDone={finishEditing} />;
 
   const wirePath = s.wire
@@ -1344,6 +1420,7 @@ export function Editor(props: EditorProps) {
         data-theme={props.theme}
         data-tool={space ? 'hand' : s.tool}
         data-present={present ? '' : undefined}
+        data-outline={outline || undefined}
         data-panning={panning || undefined}
         tabIndex={0}
         style={{ ...gridBackground(cam) }}
@@ -1364,11 +1441,11 @@ export function Editor(props: EditorProps) {
           if (t.closest('.atlas-editing')) return;
           e.preventDefault();
           // 손가락으로 길게 누르기는 여러 장 고르기에 씁니다.
-          if (present || t.closest('[data-ui]') || lastPointer.current === 'touch') return;
+          if (present || (t.closest('[data-ui]') && !t.closest('[data-row]')) || lastPointer.current === 'touch') return;
           finishEditing();
           const hit = under(e);
           const edge = hit.closest<HTMLElement>('[data-edge],[data-edge-label]');
-          const id = hit.closest<HTMLElement>('[data-id]')?.dataset.id;
+          const id = hit.closest<HTMLElement>('[data-id]')?.dataset.id ?? hit.closest<HTMLElement>('[data-row]')?.dataset.row;
           if (edge) {
             const eid = edge.dataset.edge ?? edge.dataset.edgeLabel!;
             if (!store.state.selectedEdges.has(eid)) store.select([], [eid]);
@@ -1401,7 +1478,7 @@ export function Editor(props: EditorProps) {
             selectedEdges={s.selectedEdges}
             hovered={s.hovered}
             target={s.wire?.target ?? s.into}
-            editingId={s.editing?.kind === 'node' ? s.editing.id : undefined}
+            editingId={s.editing?.kind === 'node' && !outline ? s.editing.id : undefined}
             renderEditor={editor}
             editingEdgeId={s.editing?.kind === 'edge' ? s.editing.id : undefined}
             renderEdgeEditor={edgeEditor}
@@ -1466,6 +1543,34 @@ export function Editor(props: EditorProps) {
           </Scene>
         </div>
 
+        {outline && (
+          <OutlineView
+            rows={rows}
+            selected={s.selectedNodes}
+            lit={lit}
+            editingId={s.editing?.kind === 'node' ? s.editing.id : undefined}
+            editor={editor}
+            onSelect={(id, more) => {
+              finishEditing();
+              if (more) store.toggleNode(id);
+              else if (lastPointer.current === 'touch' && one()?.id === id) startEditing('node', id);
+              else store.select([id]);
+            }}
+            onEdit={(id) => startEditing('node', id)}
+            onFold={(id) => toggleFold([id])}
+            onChild={addChild}
+            onSibling={addRow}
+            onNew={() => {
+              finishEditing();
+              addRoot();
+            }}
+            onMore={(at) => setMenu({ at, items: menuFor(store.viewCenter()) })}
+            onUndo={() => store.undo()}
+            onRedo={() => store.redo()}
+            canUndo={s.canUndo}
+            canRedo={s.canRedo}
+          />
+        )}
         {props.header && (
           <div className="atlas-corner atlas-corner--left" data-ui>
             {props.header}
@@ -1473,13 +1578,16 @@ export function Editor(props: EditorProps) {
         )}
         <div className="atlas-corner atlas-corner--right" data-ui>
           {props.actions}
+          <Btn label={outline ? '캔버스 보기' : '개요 보기'} shortcut={outline ? '⌘1' : '⌘2'} active={outline} onClick={() => showOutline(!outline)}>
+            <Icon.List />
+          </Btn>
           <Btn label="카드 찾기" shortcut="⌘K" onClick={() => setOverlay('search')}>
             <Icon.Search />
           </Btn>
           <Btn label={prefs.grid ? '격자에 맞추는 중' : '격자 맞춤 꺼짐'} active={prefs.grid} className="atlas-hide-narrow" onClick={() => setPrefs({ grid: !prefs.grid })}>
             <Icon.Grid />
           </Btn>
-          <Btn label="단축키" shortcut="?" onClick={() => setOverlay('help')}>
+          <Btn label="단축키" shortcut="?" className="atlas-hide-narrow" onClick={() => setOverlay('help')}>
             <Icon.Help />
           </Btn>
         </div>

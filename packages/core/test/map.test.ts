@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { branchOf, colorBranches, emptyCanvas, foldedNodes, forSharing, fromOutline, layoutTree, linkTree, overlaps, packCanvas, parseCanvas, routeEdge, runAgentTool, serializeCanvas, styleNode, tidyNew, toOutline, unpackCanvas, type CanvasData, type CanvasNode, type LayoutMode } from '../src';
+import { branchOf, colorBranches, emptyCanvas, foldedNodes, forSharing, fromOutline, layoutTree, linkTree, outlineRows, overlaps, packCanvas, parseCanvas, routeEdge, runAgentTool, serializeCanvas, styleNode, tidyNew, toOutline, unpackCanvas, type CanvasData, type CanvasNode, type LayoutMode } from '../src';
 
 const card = (id: string, x = 0, y = 0, size = { width: 200, height: 60 }): CanvasNode => ({ id, type: 'text', text: id, x, y, ...size });
 const link = (a: string, b: string) => ({ id: `${a}-${b}`, fromNode: a, toNode: b });
@@ -99,6 +99,21 @@ describe('개요', () => {
     expect(toOutline(doc)).toBe(src);
   });
   it('구조가 없는 글은 바꾸지 않는다', () => expect(fromOutline('그냥 한 줄')).toBeUndefined());
+});
+
+describe('개요 보기의 줄', () => {
+  const show = (doc: CanvasData) => outlineRows(doc).map((r) => '-'.repeat(r.depth) + (r.ref ? '>' : '') + r.node.id);
+  it('연결을 따라 들여 쓰고, 두 번째 부모와 돌아가는 연결은 참조 줄로 둔다', () => {
+    expect(show({ ...tree, edges: [...tree.edges, link('b', 'd')] })).toEqual(['root', '-a', '--d', '--e', '-b', '--f', '-->d', '-c', '--g', '---h', '---->root']);
+  });
+  it('접은 가지는 건너뛰고 숨은 수를 센다', () => {
+    const rows = outlineRows({ ...tree, nodes: tree.nodes.map((n) => (n.id === 'c' ? { ...n, branchFolded: true } : n)) });
+    expect(rows.at(-1)).toMatchObject({ key: 'c', kids: true, hidden: 2 });
+  });
+  it('카드는 빠짐없이 한 번씩 나오고, 이어지지 않은 섹션은 나오지 않는다', () => {
+    const doc: CanvasData = { nodes: [card('x'), card('y'), card('memo', 0, 99), { id: 's', type: 'group', x: 0, y: 0, width: 9, height: 9 }], edges: [link('x', 'y'), link('y', 'x')] };
+    expect(show(doc)).toEqual(['x', '-y', '-->x', 'memo']);
+  });
 });
 
 describe('공유 링크', () => {

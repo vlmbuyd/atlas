@@ -811,6 +811,195 @@ textarea.atlas-editing {
   font-variant-numeric: tabular-nums;
 }
 
+/* 개요 보기. 캔버스 위를 덮고, 캔버스는 글 크기를 재려고 보이지 않게 남겨 둡니다. */
+.atlas-editor[data-outline] {
+  background-image: none !important;
+}
+.atlas-editor[data-outline] > .atlas-world {
+  visibility: hidden;
+}
+.atlas-editor[data-outline] > :is(.atlas-dock, .atlas-corner--bottom-right, .atlas-empty) {
+  display: none;
+}
+.atlas-list {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  animation: atlas-fade 0.16s ease-out;
+}
+.atlas-list-scroll {
+  height: 100%;
+  box-sizing: border-box;
+  overflow: auto;
+  overscroll-behavior: contain;
+  touch-action: pan-y;
+  padding: 76px 16px 96px;
+}
+.atlas-list ul {
+  list-style: none;
+  max-width: 820px;
+  margin: 0 auto;
+  padding: 0;
+}
+.atlas-list p {
+  margin: 20vh 0 0;
+  text-align: center;
+  font-size: 15px;
+  color: var(--atlas-text-3);
+}
+.atlas-row {
+  position: relative;
+  display: flex;
+  align-items: flex-start;
+  gap: 4px;
+  min-height: 38px;
+  box-sizing: border-box;
+  padding: 6px 8px 6px calc(6px + var(--depth) * 24px);
+  border-radius: 9px;
+  font: 15px/26px var(--atlas-font);
+  color: var(--atlas-text);
+  cursor: default;
+}
+@media (hover: hover) {
+  .atlas-row:hover {
+    background: var(--atlas-surface-2);
+  }
+}
+.atlas-row[data-selected] {
+  background: var(--atlas-accent-soft);
+}
+.atlas-row[data-dim] {
+  opacity: 0.35;
+}
+.atlas-row[data-ref] {
+  color: var(--atlas-text-3);
+  cursor: pointer;
+}
+.atlas-row-fold,
+.atlas-row-dot {
+  flex: none;
+  width: 26px;
+  height: 26px;
+}
+.atlas-row-fold {
+  display: grid;
+  place-items: center;
+  padding: 0;
+  border: 0;
+  border-radius: 7px;
+  background: none;
+  color: var(--atlas-text-2);
+  cursor: pointer;
+}
+.atlas-row-fold:hover {
+  background: color-mix(in srgb, var(--atlas-text) 9%, transparent);
+}
+.atlas-row-fold svg {
+  width: 14px;
+  height: 14px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.7;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  transition: rotate 0.15s var(--atlas-ease);
+}
+.atlas-row-fold[data-folded] svg {
+  rotate: -90deg;
+}
+.atlas-row-dot {
+  display: grid;
+  place-items: center;
+  font-size: 13px;
+}
+.atlas-row-dot:empty::before {
+  content: '';
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: var(--atlas-line-strong);
+}
+.atlas-row-text {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  gap: 8px;
+}
+.atlas-row-title {
+  flex: 0 1 auto;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: color-mix(in srgb, var(--atlas-card, var(--atlas-text)) 82%, var(--atlas-text));
+}
+.atlas-row[data-ref] .atlas-row-title {
+  color: inherit;
+}
+.atlas-row[aria-level='1'] .atlas-row-title {
+  font-weight: 650;
+}
+.atlas-row-more {
+  flex: 1 1 0;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 13.5px;
+  color: var(--atlas-text-3);
+}
+.atlas-row-label {
+  flex: none;
+  max-width: 40%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font: 700 16px/26px var(--atlas-sign);
+  color: var(--atlas-text-2);
+}
+.atlas-row-count {
+  flex: none;
+  min-width: 24px;
+  padding: 0 7px;
+  box-sizing: border-box;
+  border-radius: 12px;
+  border: 1.5px solid var(--atlas-card, var(--atlas-line-strong));
+  font: 650 12.5px/21px var(--atlas-font);
+  text-align: center;
+  color: var(--atlas-text-2);
+}
+.atlas-row textarea.atlas-editing {
+  height: auto;
+  font: inherit;
+}
+.atlas-row .atlas-link-edit {
+  flex: 1;
+}
+.atlas-row-tools {
+  flex: none;
+  display: flex;
+}
+.atlas-row-tools .atlas-btn {
+  height: 26px;
+  min-width: 26px;
+  padding: 0 7px;
+  font-size: 13px;
+}
+.atlas-list-foot {
+  position: absolute;
+  left: 50%;
+  bottom: max(14px, env(safe-area-inset-bottom));
+  transform: translateX(-50%);
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  padding: 4px;
+  border-radius: 14px;
+  background: var(--atlas-surface);
+  border: 1px solid var(--atlas-line);
+  box-shadow: var(--atlas-shadow-lift);
+  white-space: nowrap;
+}
+
 /* 목록으로 지도 만들기 */
 .atlas-outline {
   display: flex;

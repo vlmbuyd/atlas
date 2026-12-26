@@ -32,7 +32,7 @@ export function refit(root: HTMLElement, n: CanvasNode): CanvasNode {
 const mod = (e: React.KeyboardEvent) => e.metaKey || e.ctrlKey;
 
 /** 카드 안에서 바로 고쳐 쓰는 칸 */
-export function NodeEditor({ node, store, onDone, onChild }: { node: CanvasNode; store: EditorStore; onDone: () => void; onChild: () => void }) {
+export function NodeEditor({ node, store, onDone, onChild, row }: { node: CanvasNode; store: EditorStore; onDone: () => void; onChild: () => void; /** 개요의 줄 안에서 쓰는 중. 카드 크기는 다 쓴 뒤에 맞춥니다. */ row?: boolean }) {
   const ref = useRef<HTMLTextAreaElement & HTMLInputElement>(null);
   useLayoutEffect(() => {
     const el = ref.current;
@@ -43,15 +43,17 @@ export function NodeEditor({ node, store, onDone, onChild }: { node: CanvasNode;
   }, []);
   const shaped = node.type === 'text' && !isPlain(node) && !!node.styleAttributes?.shape && node.styleAttributes.shape !== 'note';
   const text = node.type === 'text' ? node.text : '';
-  // 도형은 글을 가운데에 두어서, 칸 높이를 글 높이에 맞춥니다.
+  // 도형은 글을 가운데에 두고 개요는 줄 높이가 글을 따라가서, 칸 높이를 글 높이에 맞춥니다.
   useLayoutEffect(() => {
     const el = ref.current;
-    if (!shaped || !el) return;
+    if (!(shaped || row) || !el) return;
     el.style.height = '0px';
     el.style.height = el.scrollHeight + 'px';
-  }, [shaped, text]);
+  }, [shaped, row, text]);
   const ids = useMemo(() => new Set([node.id]), [node.id]);
   const keys = (e: React.KeyboardEvent) => {
+    // 캔버스와 개요를 오가는 키는 편집기가 받습니다.
+    if (mod(e) && /^Digit[12]$/.test(e.code)) return;
     e.stopPropagation();
     // 한글을 조합하는 중에 누른 Enter와 Tab은 글자를 끝내는 키입니다.
     if (e.nativeEvent.isComposing) return;
@@ -88,6 +90,7 @@ export function NodeEditor({ node, store, onDone, onChild }: { node: CanvasNode;
         const value = el.value;
         const root = el.closest<HTMLElement>('.atlas-root')!;
         if (plain) return store.updateNodes((n) => refit(root, { ...n, text: value } as CanvasNode), ids, false);
+        if (row) return store.updateNodes((n) => ({ ...n, text: value }) as CanvasNode, ids, false);
         // 글이 카드보다 길어지면 카드를 아래로 늘립니다.
         if (shaped) el.style.height = '0px';
         const need = el.scrollHeight + (shaped ? node.height - (el.parentElement?.clientHeight ?? node.height) + 24 : 28);
