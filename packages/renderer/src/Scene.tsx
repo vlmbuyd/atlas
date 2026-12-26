@@ -1,5 +1,5 @@
 import { createContext, memo, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react';
-import { bestSides, contains, cssColor, diagramInsets, fontSizeOf, isPlain, renderMarkdown, routeEdge, stackNodes, type CanvasEdge, type CanvasNode, type EdgePath, type FileNode, type Ink, type LinkNode, type Point, type Side } from '@atlas/core';
+import { bestSides, contains, cssColor, diagramInsets, fontSizeOf, handArrow, handCorner, handPath, isPlain, renderMarkdown, routeEdge, stackNodes, type CanvasEdge, type CanvasNode, type EdgePath, type FileNode, type Ink, type LinkNode, type Side } from '@atlas/core';
 
 /** 파일 카드가 가리키는 그림이나 노트를 찾아 주는 곳. 앱마다 저장소가 달라서 밖에서 넣어 줍니다. */
 export type Assets = {
@@ -171,6 +171,7 @@ export const NodeCard = memo(function NodeCard({ node, state, nested, editor, in
       data-entering={state?.entering || undefined}
       data-leaving={state?.leaving || undefined}
       data-id={node.id}
+      data-corner={handCorner(node.id)}
       data-color={node.color ? '' : undefined}
       data-media={media || undefined}
       data-selected={state?.selected || undefined}
@@ -188,7 +189,7 @@ export const NodeCard = memo(function NodeCard({ node, state, nested, editor, in
         </svg>
       )}
       {node.type === 'group' ? (
-        <div className="atlas-group-label">{editor ?? (node.label || '\u00a0')}</div>
+        <div className="atlas-group-label" data-empty={(!editor && !node.label) || undefined}>{editor ?? (node.label || '\u00a0')}</div>
       ) : ink ? (
         <InkBody ink={ink} />
       ) : plain && node.type === 'text' ? (
@@ -214,15 +215,6 @@ export const NodeCard = memo(function NodeCard({ node, state, nested, editor, in
   );
 }, sameCard);
 
-/** dir는 선이 카드로 들어가는 방향(길이 1) */
-export function arrowHead(tip: Point, d: Point, size = 12) {
-  const bx = tip.x - d.x * size,
-    by = tip.y - d.y * size;
-  const px = -d.y * size * 0.5,
-    py = d.x * size * 0.5;
-  return `M${tip.x},${tip.y}L${bx + px},${by + py}L${bx - px},${by - py}Z`;
-}
-
 /** 모든 연결의 곡선. 카드가 바뀔 때만 다시 계산합니다. */
 export function useRoutes(nodes: readonly CanvasNode[], edges: readonly CanvasEdge[]) {
   return useMemo(() => {
@@ -242,7 +234,8 @@ const EdgeShape = memo(function EdgeShape({ edge, path, selected, dim, entering 
   const toArrow = (edge.toEnd ?? 'arrow') === 'arrow';
   const fromArrow = edge.fromEnd === 'arrow';
   const look = edge.styleAttributes;
-  const size = look?.weight === 'bold' ? 16 : look?.weight === 'thin' ? 10 : 12;
+  const size = look?.weight === 'bold' ? 19 : look?.weight === 'thin' ? 11 : 14;
+  const line = useMemo(() => handPath(path.d, edge.id), [path.d, edge.id]);
   return (
     <g
       className="atlas-edge"
@@ -253,9 +246,9 @@ const EdgeShape = memo(function EdgeShape({ edge, path, selected, dim, entering 
       data-entering={entering || undefined}
       data-selected={selected || undefined} data-dim={dim || undefined} style={{ '--atlas-edge': color } as CSSProperties}>
       <path className="atlas-edge-hit" d={path.d} />
-      <path className="atlas-edge-line" d={path.d} pathLength={entering && !look?.path && !look?.flow ? 1 : undefined} />
-      {toArrow && <path className="atlas-edge-arrow" d={arrowHead(path.to, path.toDir, size)} />}
-      {fromArrow && <path className="atlas-edge-arrow" d={arrowHead(path.from, path.fromDir, size)} />}
+      <path className="atlas-edge-line" d={line} pathLength={entering && !look?.path && !look?.flow ? 1 : undefined} />
+      {toArrow && <path className="atlas-edge-arrow" d={handArrow(path.to, path.toDir, size, edge.id)} />}
+      {fromArrow && <path className="atlas-edge-arrow" d={handArrow(path.from, path.fromDir, size, edge.id + '<')} />}
     </g>
   );
 });

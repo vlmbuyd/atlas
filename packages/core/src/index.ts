@@ -1,6 +1,7 @@
 export * from './types';
 export * from './canvas';
 export * from './geometry';
+export * from './hand';
 export * from './layout';
 export * from './camera';
 export * from './colors';

@@ -1,5 +1,4 @@
 import { serializeCanvas } from './canvas';
-import { isInk } from './style';
 import type { CanvasData } from './types';
 
 /**
@@ -29,13 +28,10 @@ export const validSlug = (s: string) => /^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(s);
 
 export type BlogProblem = { level: 'block' | 'warn'; text: string };
 
-/** 블로그의 지도 읽기는 지금 글 카드와 그룹만 받습니다. 맞지 않는 곳을 미리 찾습니다. */
+/** 블로그의 지도 읽기는 지금 글 카드(도형과 펜 그림 포함)와 그룹만 받습니다. 맞지 않는 곳을 미리 찾습니다. */
 export function checkForBlog(doc: CanvasData): BlogProblem[] {
   const out: BlogProblem[] = [];
   if (!doc.nodes.length) out.push({ level: 'block', text: '카드가 하나도 없어요.' });
-  const ink = doc.nodes.filter(isInk).length;
-  if (ink) out.push({ level: 'block', text: `펜으로 그린 것 ${ink}개는 블로그가 아직 읽지 못해요. 지우거나, 공유의 링크나 이미지로 보내 주세요.` });
-  if (doc.nodes.some((n) => n.type === 'text' && !isInk(n) && n.styleAttributes && Object.keys(n.styleAttributes).length)) out.push({ level: 'warn', text: '카드 없이 쓴 글, 도형, 글꼴은 블로그에서 보통 카드로 보여요. 모습 그대로 보여 주려면 공유의 넣기 코드를 써 주세요.' });
   const other = doc.nodes.filter((n) => n.type !== 'text' && n.type !== 'group');
   if (other.length) {
     const kinds = [...new Set(other.map((n) => (n.type === 'link' ? '링크와 그림' : '파일')))].join(', ');

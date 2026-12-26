@@ -138,6 +138,19 @@ svg.atlas-edges {
     background-color 0.25s,
     border-color 0.2s;
 }
+/* 손으로 그린 상자. 모서리마다 둥글기를 조금씩 다르게 해서 변이 살짝 휘어 보입니다. 글이 놓이는 안쪽은 그대로 반듯합니다. */
+.atlas-node[data-corner='0'] {
+  border-radius: 13px 34px 15px 26px / 14px 10px 17px 9px;
+}
+.atlas-node[data-corner='1'] {
+  border-radius: 30px 14px 38px 13px / 9px 15px 10px 16px;
+}
+.atlas-node[data-corner='2'] {
+  border-radius: 14px 18px 32px 22px / 17px 12px 9px 13px;
+}
+.atlas-node[data-corner='3'] {
+  border-radius: 36px 24px 13px 17px / 10px 9px 16px 14px;
+}
 .atlas-node[data-color] {
   border-color: var(--atlas-card);
   background: color-mix(in srgb, var(--atlas-card) 9%, var(--atlas-surface));
@@ -185,7 +198,7 @@ svg.atlas-edges {
   justify-content: center;
 }
 .atlas-fit .atlas-node--text[data-tiny] {
-  border-radius: 6px;
+  border-radius: 6px 12px 7px 10px / 7px 5px 8px 5px;
 }
 .atlas-fit .atlas-node--text > .atlas-body > .atlas-md {
   width: 100%;
@@ -423,6 +436,10 @@ svg.atlas-edges {
 .atlas-world[data-far] .atlas-node[data-nested]:not([data-selected], [data-editing]) > .atlas-group-label {
   opacity: 0;
 }
+/* 이름 없는 묶음의 빈 이름표는 편집기에서 잡는 손잡이라, 보기만 할 때는 감춥니다. */
+:is(.atlas-viewer, [data-still]) .atlas-group-label[data-empty] {
+  display: none;
+}
 /* 글자가 읽히지 않을 만큼 멀어지면 카드는 상자만 남깁니다. 크게 쓴 글은 그대로 둡니다. */
 .atlas-node > .atlas-body {
   transition: opacity 0.18s;
@@ -468,6 +485,27 @@ svg.atlas-edges {
   line-height: 1.3;
   letter-spacing: -0.03em;
   font-weight: 700;
+}
+/* 큰 제목 밑의 펜 밑줄 */
+.atlas-under {
+  position: relative;
+  display: inline-block;
+}
+.atlas-under > svg {
+  position: absolute;
+  left: 0;
+  top: calc(100% - 0.12em);
+  width: 100%;
+  height: 0.3em;
+  overflow: visible;
+}
+.atlas-under > svg path {
+  fill: none;
+  stroke: var(--atlas-card, var(--atlas-accent));
+  stroke-width: 2.25;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  vector-effect: non-scaling-stroke;
 }
 .atlas-md h1 {
   font-size: 1.75em;
@@ -718,9 +756,10 @@ svg.atlas-edges {
   }
 }
 .atlas-edge-arrow {
-  fill: var(--atlas-edge, var(--atlas-edge-default));
+  fill: none;
   stroke: var(--atlas-edge, var(--atlas-edge-default));
-  stroke-width: 1.5;
+  stroke-width: var(--w, 2.25);
+  stroke-linecap: round;
   stroke-linejoin: round;
 }
 .atlas-edge-hit {
@@ -733,7 +772,6 @@ svg.atlas-edges {
   stroke-width: calc(var(--w, 2.25) + 0.75);
 }
 .atlas-edge[data-selected] .atlas-edge-arrow {
-  fill: var(--atlas-accent);
   stroke: var(--atlas-accent);
 }
 .atlas-edge[data-dim] {
@@ -742,14 +780,19 @@ svg.atlas-edges {
 .atlas-edge-label {
   position: absolute;
   transform: translate(-50%, -50%);
-  max-width: 260px;
+  /* 너비 0인 층 위에 있어서, 정해 주지 않으면 한 낱말마다 줄이 바뀝니다. */
+  width: max-content;
+  max-width: 190px;
   padding: 3px 10px;
   border-radius: 8px;
   background: var(--atlas-bg);
   border: 1px solid color-mix(in srgb, var(--atlas-edge, var(--atlas-edge-default)) 45%, transparent);
   color: var(--atlas-text-2);
-  font-size: 14px;
-  line-height: 1.4;
+  /* 선 위에 직접 적어 둔 메모처럼 또박또박한 손글씨로 씁니다. 카드 글과 한눈에 구별됩니다. */
+  font-family: var(--atlas-sign);
+  font-size: 18px;
+  font-weight: 700;
+  line-height: 1.25;
   text-align: center;
   white-space: pre-wrap;
   word-break: keep-all;

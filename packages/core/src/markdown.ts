@@ -5,6 +5,8 @@ const escape = (text: string) => text.replaceAll('&', '&amp;').replaceAll('<', '
 /** http, https, mailto와 상대 주소만 링크로 씁니다. javascript: 같은 주소는 글자로 둡니다. */
 const safeUrl = (href: string) => (/^(?:https?:|mailto:|#|\/|\.{0,2}\/)/i.test(href.trim()) || !/^[a-z][a-z0-9+.-]*:/i.test(href.trim()) ? href.trim() : undefined);
 
+const UNDERLINE = '<svg viewBox="0 0 100 8" preserveAspectRatio="none" aria-hidden="true"><path d="M1 4.6C18 2.6 38 2 58 2.6S88 3.6 98.5 2.2C84 3.8 62 5 41 6.6"/></svg>';
+
 const marked = new Marked({
   gfm: true,
   breaks: true,
@@ -23,6 +25,11 @@ const marked = new Marked({
       return `<img src="${escape(url)}" alt="${escape(text)}" loading="lazy" draggable="false">`;
     },
     code: ({ text, lang }) => `<pre><code class="atlas-hl">${highlight(text, lang ?? '')}</code></pre>`,
+    // 큰 제목 밑에는 펜으로 쓱 그은 밑줄을 둡니다. 지도에서 어디가 큰 개념인지 멀리서도 보입니다.
+    heading({ tokens, depth, text: raw }) {
+      const text = this.parser.parseInline(tokens);
+      return `<h${depth}>${depth < 3 && /[\p{L}\p{N}]/u.test(raw) ? `<span class="atlas-under">${text}${UNDERLINE}</span>` : text}</h${depth}>\n`;
+    },
     checkbox: ({ checked }) => `<span class="atlas-check" data-checked="${checked ? 'true' : 'false'}"></span>`,
   },
 });

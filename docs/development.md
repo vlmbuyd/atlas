@@ -26,6 +26,19 @@
 
 그림은 지도 폴더의 `attachments/` 에 둡니다. AI 키와 블로그 토큰은 그 기기의 localStorage에만 있습니다.
 
+## 손그림 느낌
+
+모든 화면이 같은 뷰어(`packages/renderer`)로 그려서, 앱, 공유 링크, 내보낸 이미지, 블로그에서 똑같이 보입니다. 쓰는 쪽에서 따로 켤 것은 없습니다.
+
+| 어디에 | 어떻게 |
+| --- | --- |
+| 연결선, 화살표 | `packages/core/src/hand.ts` 가 경로를 살짝 흔듭니다. 연결 id가 씨앗이라 다시 그려도 모양이 같고, 두 끝은 카드에 그대로 닿습니다 |
+| 카드 모서리 | `styles.css` 의 `data-corner`. 모서리마다 둥글기가 조금씩 다릅니다 |
+| 큰 제목(`#`, `##`) | 밑에 펜 밑줄. 색은 카드 색을 따릅니다 |
+| 연결선 이름 | `--atlas-sign` 손글씨 |
+
+카드의 글과 단추는 반듯하게 둡니다. 읽는 곳에는 흔들림을 넣지 않습니다. 색과 글꼴은 `--atlas-` 로 시작하는 CSS 변수를 덮어써서 바꿉니다.
+
 ## AI
 
 지도를 고치는 도구는 `packages/core/src/agent.ts` 에 한 번만 정의하고 모든 회사가 함께 씁니다. Claude는 `ai/claude.ts`, 나머지는 chat/completions 형식인 `ai/openai.ts` 로 연결합니다. 새 회사는 `ai/config.ts` 의 목록에 주소를 더하면 됩니다.
@@ -41,7 +54,7 @@ pnpm blog add ~/Documents/atlas/클로저.canvas \
 pnpm blog remove closure --series javascript --push
 ```
 
-앱의 "블로그로 보내기"도 같은 일을 합니다. vlmbuyd.github.io 저장소의 Contents 권한을 Read and write로 준 fine-grained 토큰을 설정에 넣어야 합니다. 커밋 작성자는 vlmbuyd 하나입니다. 블로그는 글 카드와 그룹만 읽습니다.
+앱의 "블로그로 보내기"도 같은 일을 합니다. vlmbuyd.github.io 저장소의 Contents 권한을 Read and write로 준 fine-grained 토큰을 설정에 넣어야 합니다. 커밋 작성자는 vlmbuyd 하나입니다. 블로그는 글 카드(도형과 펜 그림 포함)와 그룹만 읽습니다.
 
 ### 뷰어를 블로그에 넣기
 
