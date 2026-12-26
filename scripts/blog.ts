@@ -140,7 +140,7 @@ function remove(dir: string) {
   if (has('dry-run')) return console.log(`  ${sid} 노트에서 ${id} 를 뺄 거예요. --dry-run 이라 건드리지 않았어요.`);
   writeFileSync(sfile, next);
   // 지도 파일은 다른 노트에서 쓸 수도 있어 남겨 둡니다.
-  commit(dir, [seriesPath(sid)], `개념 지도 빼기: ${id}`, has('push'));
+  commit(dir, [seriesPath(sid)], `컨셉 맵 빼기: ${id}`, has('push'));
 }
 
 if (cmd === 'series') series(blogDir());

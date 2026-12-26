@@ -8,7 +8,7 @@
 <h1 align="center">atlas</h1>
 
 <p align="center">
-  쓰고, 잇고, 말로 부탁하면 자라는 개념 지도.
+  쓰고, 잇고, 말로 부탁하면 자라는 컨셉 맵.
 </p>
 
 <p align="center">

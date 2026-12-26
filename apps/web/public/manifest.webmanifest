@@ -1,7 +1,7 @@
 {
   "name": "atlas",
   "short_name": "atlas",
-  "description": "생각을 카드와 연결로 펼치는 개념 지도 캔버스",
+  "description": "생각을 카드와 연결로 펼치는 컨셉 맵 캔버스",
   "start_url": "./",
   "display": "standalone",
   "background_color": "#f6f2e9",
