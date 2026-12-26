@@ -43,7 +43,7 @@ export function Btn({
   );
 }
 
-export function Swatches({ value, onPick }: { value?: string; onPick: (color?: string) => void }) {
+export function Swatches({ value, onPick, presets }: { value?: string; onPick: (color?: string) => void; /** 미리 정한 색만 보여 줍니다. */ presets?: boolean }) {
   const custom = useRef<HTMLInputElement>(null);
   const isCustom = !!value && !/^[1-6]$/.test(value);
   return (
@@ -60,9 +60,11 @@ export function Swatches({ value, onPick }: { value?: string; onPick: (color?: s
           onClick={() => onPick(c)}
         />
       ))}
-      <label className="atlas-swatch atlas-swatch--custom" data-active={isCustom || undefined} aria-label="직접 고르기" style={isCustom ? { background: value } : undefined}>
-        <input ref={custom} type="color" value={isCustom ? value : '#4f6bed'} onChange={(e) => onPick(e.target.value)} />
-      </label>
+      {!presets && (
+        <label className="atlas-swatch atlas-swatch--custom" data-active={isCustom || undefined} aria-label="직접 고르기" style={isCustom ? { background: value } : undefined}>
+          <input ref={custom} type="color" value={isCustom ? value : '#4f6bed'} onChange={(e) => onPick(e.target.value)} />
+        </label>
+      )}
     </div>
   );
 }
@@ -366,6 +368,7 @@ const KEYS: [string, string][] = [
   ['오른쪽 버튼', '할 수 있는 일 모두 보기'],
   ['⌘K', '카드와 할 일 찾기'],
   ['⌥., 카드 옆 −', '가지 접기와 펼치기'],
+  ['F', '고른 가지만 보기. Esc를 누르면 모두 보기'],
   ['⌘] / ⌘[', '맨 앞으로 / 맨 뒤로'],
   ['⌥⌘C / ⌥⌘V', '꾸밈만 복사 / 붙이기'],
   ['⌥1부터 ⌥6, ⌥0', '색 바꾸기, 색 없애기'],

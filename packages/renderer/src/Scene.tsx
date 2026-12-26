@@ -299,6 +299,8 @@ export type SceneProps = {
   target?: string;
   /** 이 카드와 닿은 카드와 연결만 또렷하게 보여 줍니다. */
   spotlight?: string;
+  /** 이 카드들과 그 사이의 연결만 또렷하게 보여 줍니다. */
+  lit?: ReadonlySet<string>;
   editingId?: string;
   renderEditor?: (node: CanvasNode) => ReactNode;
   editingEdgeId?: string;
@@ -319,7 +321,7 @@ export type SceneProps = {
 
 /** 카메라를 뺀 캔버스 내용. 보기 전용 뷰어와 편집기가 함께 씁니다. */
 export const Scene = memo(function Scene(props: SceneProps) {
-  const { nodes, edges, selectedNodes, selectedEdges, hovered, target, spotlight, editingId, renderEditor, editingEdgeId, renderEdgeEditor } = props;
+  const { nodes, edges, selectedNodes, selectedEdges, hovered, target, spotlight, lit, editingId, renderEditor, editingEdgeId, renderEdgeEditor } = props;
   const routes = useRoutes(nodes, edges);
   const near = useMemo(() => {
     if (!spotlight) return undefined;
@@ -339,6 +341,13 @@ export const Scene = memo(function Scene(props: SceneProps) {
     // 다른 섹션 안에 든 섹션. 멀리서는 바깥 섹션의 이름만 남깁니다.
     return new Map(groups.map((n) => [n.id, groups.some((g) => g !== n && contains(g, n) && !contains(n, g))]));
   }, [nodes]);
+  const dimmed = useMemo(() => {
+    if (!lit) return undefined;
+    const shown = nodes.filter((n) => lit.has(n.id));
+    // 또렷한 카드를 품은 섹션은 배경이라 함께 남깁니다.
+    return new Set(nodes.filter((n) => !lit.has(n.id) && !(n.type === 'group' && shown.some((c) => contains(n, c)))).map((n) => n.id));
+  }, [lit, nodes]);
+  const away = (e: CanvasEdge) => (lit ? !(lit.has(e.fromNode) && lit.has(e.toNode)) || undefined : undefined);
   const insets = useMemo(() => (props.fitText ? diagramInsets(nodes) : undefined), [nodes, props.fitText]);
   const backRef = useRef<HTMLDivElement>(null);
   const frontRef = useRef<HTMLDivElement>(null);
@@ -359,7 +368,7 @@ export const Scene = memo(function Scene(props: SceneProps) {
           hovered: hovered === n.id,
           target: target === n.id,
           entering: props.entering?.has(n.id),
-          dim: near ? !near.has(n.id) && n.type !== 'group' : undefined,
+          dim: near ? !near.has(n.id) && n.type !== 'group' : dimmed?.has(n.id),
         }}
       />
     );
@@ -373,9 +382,9 @@ export const Scene = memo(function Scene(props: SceneProps) {
         {edges.map((e) => {
           const path = routes.get(e.id);
           if (!path) return null;
-          const lit = !!spotlight && (e.fromNode === spotlight || e.toNode === spotlight);
-          const dim = near ? !lit : undefined;
-          return <EdgeShape key={e.id} edge={e} path={path} selected={selectedEdges?.has(e.id) || lit} dim={dim} entering={props.entering?.has(e.id)} />;
+          const touching = !!spotlight && (e.fromNode === spotlight || e.toNode === spotlight);
+          const dim = near ? !touching : away(e);
+          return <EdgeShape key={e.id} edge={e} path={path} selected={selectedEdges?.has(e.id) || touching} dim={dim} entering={props.entering?.has(e.id)} />;
         })}
         {props.svgOverlay}
       </svg>
@@ -397,6 +406,7 @@ export const Scene = memo(function Scene(props: SceneProps) {
               data-section={sections.has(e.fromNode) || sections.has(e.toNode) || undefined}
               data-selected={selectedEdges?.has(e.id) || undefined}
               data-entering={props.entering?.has(e.id) || undefined}
+              data-dim={away(e)}
               style={{ left: path.mid.x, top: path.mid.y, '--atlas-edge': cssColor(e.color) } as CSSProperties}
             >
               {editing ? renderEdgeEditor(e) : e.label}

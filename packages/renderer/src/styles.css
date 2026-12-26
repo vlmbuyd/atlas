@@ -801,6 +801,9 @@ svg.atlas-edges {
 .atlas-edge-label[data-section] {
   transform: translate(-50%, -50%) scale(clamp(1, calc(1 / var(--atlas-k, 1)), 3.5));
 }
+.atlas-edge-label[data-dim] {
+  opacity: 0.28;
+}
 .atlas-edge-label[data-selected] {
   border-color: var(--atlas-accent);
   color: var(--atlas-text);

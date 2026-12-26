@@ -7,7 +7,9 @@ import {
   anchor,
   arrange,
   boundsOf,
+  branchOf,
   center,
+  childrenOf,
   colorBranches,
   contains,
   cssColor,
@@ -53,7 +55,7 @@ import {
 import { AssetsContext, FAR, Glide, Pinch, Scene, Speed, foldSides, gridBackground, inkPath, isImagePath, useSize, useWheel, type Assets } from '@atlas/renderer';
 import { EditorStore, useEditorState, type Tool } from './store';
 import { fromClipboard, imageSize, isUrl, linkNode, textNode, toClipboard } from './actions';
-import { Btn, HelpSheet, Minimap, OutlineDialog, PresentBar, SearchPalette, Toolbar, ZoomControls, keyName, type Pen } from './Chrome';
+import { Btn, HelpSheet, Minimap, OutlineDialog, PresentBar, SearchPalette, Swatches, Toolbar, ZoomControls, keyName, type Pen } from './Chrome';
 import { LayoutButtons, SelectionBar, type LineLook, type LinePatch, type ShapeName } from './Panels';
 import { ContextMenu, type Command, type MenuItem } from './Menu';
 import { EdgeLabelEditor, NodeEditor, refit } from './text';
@@ -162,6 +164,8 @@ export function Editor(props: EditorProps) {
   const [menu, setMenu] = useState<{ at: Point; items: MenuItem[] }>();
   const closeMenu = useCallback(() => setMenu(undefined), []);
   const [present, setPresent] = useState<{ steps: string[]; i: number; back: Camera }>();
+  /** 이 카드들의 가지만 또렷하게 보는 중 */
+  const [focus, setFocus] = useState<readonly string[]>();
   const [space, setSpace] = useState(false);
   const [panning, setPanning] = useState(false);
   const gesture = useRef<Gesture>({ kind: 'none' });
@@ -207,6 +211,18 @@ export function Editor(props: EditorProps) {
     },
     [animateTo, store],
   );
+  /** 이 카드들이 보이도록 화면을 옮깁니다. 비우면 전체를 보여 줍니다. */
+  function reveal(ids?: readonly string[]) {
+    const list = ids ? store.visible.filter((n) => ids.includes(n.id)) : store.visible;
+    if (!list.length) return;
+    const box = boundsOf(list)!;
+    const v = store.state.view;
+    const a = toScreen(store.state.cam, box),
+      b = toScreen(store.state.cam, { x: box.x + box.width, y: box.y + box.height });
+    // 이미 잘 보이면 화면을 흔들지 않습니다.
+    if (ids && a.x > 20 && a.y > 70 && b.x < v.width - 20 && b.y < v.height - 80 && store.state.cam.k > 0.45) return;
+    glide.to(fitBox(box, v, Math.min(90, v.width / 12), 1), 650);
+  }
   const focusNode = (n: CanvasNode) => {
     // 접은 가지 속에 있으면 거기까지 펼칩니다.
     if (store.folds.hidden.has(n.id)) {
@@ -823,6 +839,25 @@ export function Editor(props: EditorProps) {
   const folds = useMemo(() => foldSides(doc, store.folds.counts), [doc, store]);
   const selectedList = useMemo(() => shown.filter((n) => sel.has(n.id)), [shown, sel]);
 
+  const lit = useMemo(() => {
+    const roots = focus?.filter((id) => store.node(id));
+    if (!roots?.length) return undefined;
+    const out = new Set(roots);
+    for (const id of roots) {
+      const n = store.node(id)!;
+      if (n.type === 'group') for (const c of childrenOf(n, doc.nodes)) out.add(c.id);
+    }
+    for (const id of [...out]) for (const k of branchOf(store.tree, id)) out.add(k);
+    if (s.editing) out.add(s.editing.id);
+    return out;
+  }, [focus, doc, s.editing, store]);
+  const focusBranch = (ids = nodeIds()) => {
+    if (!ids.length) return setFocus(undefined);
+    setFocus(ids);
+    const all = new Set(ids.flatMap((id) => [id, ...branchOf(store.tree, id)]));
+    reveal([...all]);
+  };
+
   const nudge = (dx: number, dy: number) => {
     store.updateNodes((n) => ({ ...n, x: n.x + dx, y: n.y + dy }), store.carry());
   };
@@ -1073,6 +1108,7 @@ export function Editor(props: EditorProps) {
             ]
           : []),
         ...(kids ? [{ id: 'fold', name: n.branchFolded ? '가지 펼치기' : '가지 접기', hint: '⌥.', run: () => toggleFold([n.id]) }] : []),
+        ...(nodes.some((x) => !isInk(x)) ? [{ id: 'focus', name: '이 가지만 보기', hint: 'F', run: () => focusBranch() }] : []),
         ...(n?.type === 'text' && fromOutline(n.text) ? [{ id: 'explode', name: '목록을 가지로 펼치기', run: explode }] : []),
         ...(kids || nodes.length > 1 ? [{ id: 'layout', name: '정리', row: <LayoutButtons onPick={layout} /> }] : []),
         ...(kids ? [{ id: 'colors', name: '가지마다 색 입히기', run: paintBranches }] : []),
@@ -1089,6 +1125,7 @@ export function Editor(props: EditorProps) {
             ]
           : []),
         ...(nodes.some((x) => x.type === 'group') ? [{ id: 'ungroup', name: '섹션 풀기', hint: '⇧⌘G', run: () => store.ungroup() }] : []),
+        { id: 'color', name: '색', row: <Swatches value={nodes.every((x) => x.color === nodes[0].color) ? nodes[0].color : undefined} onPick={setColor} presets /> },
         'line',
         { id: 'copy', name: '복사', hint: '⌘C', run: () => copyText() },
         { id: 'cut', name: '잘라내기', hint: '⌘X', run: () => copyText(true) },
@@ -1129,17 +1166,7 @@ export function Editor(props: EditorProps) {
       root: () => root.current,
       finish: finishEditing,
       run: (id) => command(id)?.run(),
-      reveal: (ids) => {
-        const list = ids ? store.visible.filter((n) => ids.includes(n.id)) : store.visible;
-        if (!list.length) return;
-        const box = boundsOf(list)!;
-        const v = store.state.view;
-        const a = toScreen(store.state.cam, box),
-          b = toScreen(store.state.cam, { x: box.x + box.width, y: box.y + box.height });
-        // 이미 잘 보이면 화면을 흔들지 않습니다.
-        if (ids && a.x > 20 && a.y > 70 && b.x < v.width - 20 && b.y < v.height - 80 && store.state.cam.k > 0.45) return;
-        glide.to(fitBox(box, v, Math.min(90, v.width / 12), 1), 650);
-      },
+      reveal,
       apply: async (change, fit) => {
         if (store.state.editing) {
           finishEditing();
@@ -1190,6 +1217,7 @@ export function Editor(props: EditorProps) {
       else if (e.shiftKey && (e.code === 'Digit2' || k === '@')) fitTo(store.selectedNodeList.length ? store.selectedNodeList : store.visible);
       else if (e.altKey && /^Digit[0-6]$/.test(e.code)) setColor(e.code === 'Digit0' ? undefined : e.code.slice(5));
       else if (k === 'Delete' || k === 'Backspace') store.deleteSelection();
+      else if (k === 'Escape' && lit) setFocus(undefined);
       else if (k === 'Escape') {
         store.select();
         store.set({ tool: 'select' });
@@ -1206,6 +1234,7 @@ export function Editor(props: EditorProps) {
         const d = 80;
         glide.chase((c) => ({ ...c, x: c.x + (k === 'ArrowLeft' ? d : k === 'ArrowRight' ? -d : 0), y: c.y + (k === 'ArrowUp' ? d : k === 'ArrowDown' ? -d : 0) }));
       } else if (e.code === 'KeyV') store.set({ tool: 'select' });
+      else if (e.code === 'KeyF') focusBranch(lit ? [] : undefined);
       else if (e.code === 'KeyH') store.set({ tool: 'hand' });
       else if (e.code === 'KeyN') addShapeCenter('card');
       else if (e.code === 'KeyT') store.set({ tool: 'text' });
@@ -1366,6 +1395,7 @@ export function Editor(props: EditorProps) {
             entering={s.entering}
             leaving={s.leaving}
             spotlight={stepNode && stepNode.type !== 'group' ? stepNode.id : undefined}
+            lit={present ? undefined : lit}
             fitText={props.fitText}
             selectedNodes={s.selectedNodes}
             selectedEdges={s.selectedEdges}
@@ -1516,6 +1546,14 @@ export function Editor(props: EditorProps) {
             onMinimap={() => setPrefs({ minimap: !prefs.minimap })}
           />
         </div>
+        {lit && !present && (
+          <div className="atlas-focusing" data-ui>
+            <span>가지 하나만 보는 중</span>
+            <Btn label="모두 보기" shortcut="Esc" onClick={() => setFocus(undefined)}>
+              모두 보기
+            </Btn>
+          </div>
+        )}
         {!doc.nodes.length && (
           <div className="atlas-empty">
             <strong>빈 캔버스</strong>

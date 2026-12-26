@@ -679,6 +679,35 @@ textarea.atlas-editing {
   flex: 1;
 }
 
+.atlas-menu .atlas-swatches {
+  gap: 5px;
+  padding: 6px 8px 6px 16px;
+}
+.atlas-menu .atlas-swatch {
+  width: 20px;
+  height: 20px;
+}
+
+/* 가지 하나만 볼 때 위에 뜨는 막대 */
+.atlas-focusing {
+  position: absolute;
+  z-index: 3;
+  top: max(12px, env(safe-area-inset-top));
+  left: 50%;
+  transform: translateX(-50%);
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 3px 3px 3px 14px;
+  border-radius: 12px;
+  background: var(--atlas-surface);
+  border: 1px solid var(--atlas-line);
+  box-shadow: var(--atlas-shadow);
+  font-size: 14px;
+  color: var(--atlas-text-2);
+  white-space: nowrap;
+}
+
 /* 선의 끝점, 펜, AI 손 */
 .atlas-end {
   --s: calc(14px / var(--atlas-k, 1));
@@ -988,6 +1017,9 @@ textarea.atlas-editing {
   }
 }
 @container atlas-editor (max-width: 850px) {
+  .atlas-focusing {
+    top: calc(max(12px, env(safe-area-inset-top)) + 54px);
+  }
   .atlas-corner--bottom-right {
     bottom: calc(max(14px, env(safe-area-inset-bottom)) + 60px);
   }
